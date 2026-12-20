@@ -164,7 +164,7 @@ func TestHandleApiNewMalformed(t *testing.T) {
 	if status := rr.Code; status != http.StatusUnprocessableEntity {
 		t.Errorf("handler returned wrong status code: got %v, wanted %v", status, http.StatusUnprocessableEntity)
 	}
-	expected := `{"error":"json: cannot unmarshal number into Go struct field StoreEntry.secret of type string"}
+	expected := `{"error":"json: cannot unmarshal number into Go struct field apiNewRequest.secret of type string"}
 `
 	if rr.Body.String() != expected {
 		t.Errorf("handler returned unexpected body: got\n%v want\n%v",
@@ -223,4 +223,51 @@ func TestJsonRespond(t *testing.T) {
 			t.Errorf("handler did not log error: got\n%v wanted suffix\n%v", buf.String(), expectedError)
 		}
 	})
+}
+
+func TestHandleApiNewRejects(t *testing.T) {
+	auth := tokendb.MakeTokenDB([]byte(`[{"token": "footoken", "email": "test@example.org"}]`))
+	tests := map[string]struct {
+		body, err string
+	}{
+		"clicks set by client":  {`{"auth_token":"footoken","secret":"s","clicks":-100}`, `json: unknown field "clicks"`},
+		"date set by client":    {`{"auth_token":"footoken","secret":"s","date_added":"2009-11-10T23:00:00Z"}`, `json: unknown field "date_added"`},
+		"empty secret":          {`{"auth_token":"footoken","secret":""}`, "secret must not be empty"},
+		"negative max_clicks":   {`{"auth_token":"footoken","secret":"s","max_clicks":-1}`, "max_clicks must be positive"},
+		"negative valid_for":    {`{"auth_token":"footoken","secret":"s","valid_for":-1}`, "valid_for must be between 1 and 365 days"},
+		"valid_for above limit": {`{"auth_token":"footoken","secret":"s","valid_for":366}`, "valid_for must be between 1 and 365 days"},
+	}
+	for label, test := range tests {
+		t.Run(label, func(t *testing.T) {
+			secretStore := store.New()
+			req, _ := http.NewRequest("POST", ApiNew, strings.NewReader(test.body))
+			rr := httptest.NewRecorder()
+			HandleApiNew(secretStore, "http://localhost:9154", &auth).ServeHTTP(rr, req)
+			if rr.Code != http.StatusUnprocessableEntity {
+				t.Errorf("got status %v, wanted %v", rr.Code, http.StatusUnprocessableEntity)
+			}
+			if want := `{"error":"` + strings.ReplaceAll(test.err, `"`, `\"`) + `"}` + "\n"; rr.Body.String() != want {
+				t.Errorf("got %s, wanted %s", rr.Body.String(), want)
+			}
+			if len(secretStore.Export().Secrets) != 0 {
+				t.Errorf("secret was stored despite error")
+			}
+		})
+	}
+}
+
+func TestHandleApiNewLimits(t *testing.T) {
+	auth := tokendb.MakeTokenDB([]byte(`[{"token": "footoken", "email": "test@example.org"}]`))
+	secretStore := store.New()
+	req, _ := http.NewRequest("POST", ApiNew, strings.NewReader(`{"auth_token":"footoken","secret":"s","max_clicks":5,"valid_for":365}`))
+	rr := httptest.NewRecorder()
+	HandleApiNew(secretStore, "http://localhost:9154", &auth).ServeHTTP(rr, req)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("got status %v, wanted %v: %s", rr.Code, http.StatusCreated, rr.Body)
+	}
+	for _, e := range secretStore.Export().Secrets {
+		if e.MaxClicks != 5 || e.ValidFor != 365 || e.Clicks != 0 || e.AuthToken != "test@example.org" {
+			t.Errorf("unexpected entry %v", e)
+		}
+	}
 }

@@ -248,9 +248,13 @@ The authentication token sent with the request will not be stored in the
 server. Instead, the associated email address will be stored with the secret,
 so it can be used for email notifications (see below).
 
-A timeout can be set by including `"valid_for:n"` in the request. The secret
+A timeout can be set by including `"valid_for":n` in the request. The secret
 will become invalid after n days, even if not clicked. The default timeout is 7
-days.
+days, the maximum is 365 days.
+
+Only the fields `auth_token`, `secret`, `max_clicks` and `valid_for` are
+accepted. Requests with other fields, an empty secret or out of range values
+are rejected.
 
 Email notifications
 -------------------

@@ -31,9 +31,15 @@ func HandleApiGet(memstore *store.SecretStore, urlbase string, fNotify bool) htt
 	})
 }
 
+// apiNewRequest is the request to create a new secret via the public API.
+type apiNewRequest struct {
+	NewSecret
+	AuthToken string `json:"auth_token"`
+}
+
 func HandleApiNew(memstore *store.SecretStore, urlbase string, auth *tokendb.TokenDB) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var entry store.StoreEntry
+		var req apiNewRequest
 
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxData))
 		if err != nil {
@@ -42,18 +48,21 @@ func HandleApiNew(memstore *store.SecretStore, urlbase string, auth *tokendb.Tok
 		if err := r.Body.Close(); err != nil {
 			panic(err)
 		}
-		if err := json.Unmarshal(body, &entry); err != nil {
+		if err := decodeStrict(body, &req); err != nil {
 			log.Printf("error processing json: %s", err)
 			jsonRespond(w, http.StatusUnprocessableEntity, jsonError{err.Error()})
-		} else if !auth.IsAuthorized(&entry) {
+			return
+		}
+		entry := req.entry(req.AuthToken)
+		if !auth.IsAuthorized(&entry) {
 			log.Printf("unauthorized when trying to make new entry")
 			jsonRespond(w, http.StatusUnauthorized, jsonError{"unauthorized"})
-		} else {
-			id := memstore.AddEntry(entry, "")
-			newEntry, _ := memstore.GetEntryInfoHidden(id, urlbase, Get, ApiGet)
-			log.Println("New ID:", id)
-			jsonRespond(w, http.StatusCreated, newEntry)
+			return
 		}
+		id := memstore.AddEntry(entry, "")
+		newEntry, _ := memstore.GetEntryInfoHidden(id, urlbase, Get, ApiGet)
+		log.Println("New ID:", id)
+		jsonRespond(w, http.StatusCreated, newEntry)
 	})
 }
 
