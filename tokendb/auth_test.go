@@ -110,7 +110,7 @@ func TestIsAuthorized(t *testing.T) {
 			out: true,
 		},
 	}
-	store := make(store.SecretStore)
+	store := store.New()
 	store.NewEntry("secret", 1, 1, "test2", "id")
 	for label, test := range tdbIsAuthorizedTests {
 		t.Run(label, func(t *testing.T) {

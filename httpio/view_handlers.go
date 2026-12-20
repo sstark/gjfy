@@ -31,23 +31,23 @@ func HandleIndex(fAllowAnonymous bool) http.Handler {
 	})
 }
 
-func HandleGet(memstore store.SecretStore, urlbase string, fNotify bool, userMessageView *string) http.Handler {
+func HandleGet(memstore *store.SecretStore, urlbase string, fNotify bool, userMessageView *string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("id")
-		if entry, ok := memstore.GetEntryInfo(id, urlbase, Get, ApiGet); !ok {
+		if entry, ok := memstore.Click(id, r, fNotify); !ok {
 			w.WriteHeader(http.StatusNotFound)
 			log.Printf("entry not found: %s", id)
 			htmlTemplates.ExecuteTemplate(w, "error", nil)
 		} else {
-			memstore.Click(id, r, fNotify)
 			w.WriteHeader(http.StatusOK)
-			viewEntry := viewInfoEntry{entry, userMessageView}
+			info := store.MakeEntryInfo(entry, id, urlbase, Get, ApiGet)
+			viewEntry := viewInfoEntry{info, userMessageView}
 			htmlTemplates.ExecuteTemplate(w, "view", viewEntry)
 		}
 	})
 }
 
-func HandleInfo(memstore store.SecretStore, urlbase string) http.Handler {
+func HandleInfo(memstore *store.SecretStore, urlbase string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("id")
 		if entry, ok := memstore.GetEntryInfo(id, urlbase, Get, ApiGet); !ok {
@@ -60,7 +60,7 @@ func HandleInfo(memstore store.SecretStore, urlbase string) http.Handler {
 	})
 }
 
-func HandleCreate(memstore store.SecretStore, urlbase string) http.Handler {
+func HandleCreate(memstore *store.SecretStore, urlbase string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := r.ParseForm()
 		if err != nil {

@@ -107,7 +107,7 @@ into the server subcommand)`,
 	Run: func(cmd *cobra.Command, args []string) {
 		log.Printf("gjfy version %s\n", Version)
 
-		memstore := make(store.SecretStore)
+		memstore := store.New()
 		go memstore.Expiry(time.Minute * expiryCheck)
 
 		auth, css, logo, userMessageView, updated = updateFiles()

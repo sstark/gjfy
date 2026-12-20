@@ -23,7 +23,7 @@ func TestHandleApiGet(t *testing.T) {
 		return mockNow
 	})
 	defer monkey.Unpatch(time.Now)
-	secretStore := make(store.SecretStore)
+	secretStore := store.New()
 	secretStore.NewEntry("secret", 1, 1, "auth", "testid")
 	urlbase := "http://localhost:9154"
 	req, _ := http.NewRequest("GET", urlbase+ApiGet+"testid", nil)
@@ -42,7 +42,7 @@ func TestHandleApiGet(t *testing.T) {
 }
 
 func TestHandleApiGetNonExisting(t *testing.T) {
-	secretStore := make(store.SecretStore)
+	secretStore := store.New()
 	urlbase := "http://localhost:9154"
 	req, _ := http.NewRequest("GET", urlbase+ApiGet+"foo", nil)
 	rr := httptest.NewRecorder()
@@ -64,7 +64,7 @@ func TestHandleApiNew(t *testing.T) {
 		return mockNow
 	})
 	defer monkey.Unpatch(time.Now)
-	secretStore := make(store.SecretStore)
+	secretStore := store.New()
 	auth := tokendb.MakeTokenDB([]byte(`[{
 					"token": "footoken",
 					"email": "test@example.org"
@@ -95,7 +95,7 @@ func TestHandleApiNewUnauthorized(t *testing.T) {
 		return mockNow
 	})
 	defer monkey.Unpatch(time.Now)
-	secretStore := make(store.SecretStore)
+	secretStore := store.New()
 	auth := tokendb.MakeTokenDB([]byte(`[{
 					"token": "footoken",
 					"email": "test@example.org"
@@ -146,7 +146,7 @@ func TestHandleApiNewMalformed(t *testing.T) {
 		return mockNow
 	})
 	defer monkey.Unpatch(time.Now)
-	secretStore := make(store.SecretStore)
+	secretStore := store.New()
 	auth := tokendb.MakeTokenDB([]byte(`[{
 					"token": "footoken",
 					"email": "test@example.org"

@@ -1,8 +1,10 @@
 package store
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,7 +56,7 @@ func TestStore_NewEntry(t *testing.T) {
 		return mockNow
 	})
 	defer monkey.Unpatch(time.Now)
-	store := make(SecretStore)
+	store := New()
 	for _, p := range StoreEntryTestPairs {
 		outId := store.NewEntry(p.in.secret, p.in.maxClicks, p.in.validFor, p.in.authToken, p.in.id)
 		if outId != p.out.id {
@@ -71,7 +73,7 @@ func TestStore_NewEntry(t *testing.T) {
 }
 
 func TestStore_GetEntryInfo(t *testing.T) {
-	store := make(SecretStore)
+	store := New()
 	store.NewEntry("secret", 1, 1, "auth", "testid")
 	out, ok := store.GetEntryInfoHidden("testid", "http://localhost:", "/g", "/api/v1/get/")
 	if !ok {
@@ -93,7 +95,7 @@ func TestStore_GetEntryInfo(t *testing.T) {
 
 func TestStore_Click(t *testing.T) {
 	clicks := 2
-	store := make(SecretStore)
+	store := New()
 	store.NewEntry("secret", clicks, 1, "auth", "testid")
 	_, ok := store.GetEntry("testid")
 	if !ok {
@@ -110,7 +112,7 @@ func TestStore_Click(t *testing.T) {
 }
 
 func TestStore_Expiry(t *testing.T) {
-	store := make(SecretStore)
+	store := New()
 	store.NewEntry("secret", 1, 150, "auth", "testid")
 	_, ok := store.GetEntry("testid")
 	if !ok {
@@ -125,4 +127,68 @@ func TestStore_Expiry(t *testing.T) {
 	if ok {
 		t.Errorf("new entry found under %v, but it should be expired", "testid")
 	}
+}
+
+func TestStore_ClickReturnsEntryBeforeClick(t *testing.T) {
+	store := New()
+	store.NewEntry("secret", 2, 1, "auth", "testid")
+	req := httptest.NewRequest("GET", "/testid", nil)
+	entry, ok := store.Click("testid", req, false)
+	if !ok || entry.Secret != "secret" || entry.Clicks != 0 {
+		t.Errorf("got %v, %v, wanted the unclicked entry", entry, ok)
+	}
+	if stored, _ := store.GetEntry("testid"); stored.Clicks != 1 {
+		t.Errorf("stored entry has %d clicks, wanted 1", stored.Clicks)
+	}
+	if _, ok := store.Click("nonexisting", req, false); ok {
+		t.Errorf("click on nonexisting entry succeeded")
+	}
+}
+
+// Many simultaneous clicks must not reveal a secret more often than
+// max_clicks allows.
+func TestStore_ClickConcurrent(t *testing.T) {
+	for _, maxClicks := range []int{1, 3} {
+		store := New()
+		store.NewEntry("secret", maxClicks, 1, "auth", "testid")
+		req := httptest.NewRequest("GET", "/testid", nil)
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		revealed := 0
+		for i := 0; i < 50; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, ok := store.Click("testid", req, false); ok {
+					mu.Lock()
+					revealed++
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+		if revealed != maxClicks {
+			t.Errorf("secret with max_clicks %d revealed %d times", maxClicks, revealed)
+		}
+	}
+}
+
+// Run all store operations concurrently. Meant to be run with -race.
+func TestStore_ConcurrentAccess(t *testing.T) {
+	store := New()
+	req := httptest.NewRequest("GET", "/x", nil)
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			id := fmt.Sprintf("id%d", i)
+			store.NewEntry("secret", 2, 1, "auth", id)
+			store.GetEntry(id)
+			store.GetEntryInfoHidden(id, "", "/g", "/api/v1/get/")
+			store.Click(id, req, false)
+			store.expire(time.Now())
+		}(i)
+	}
+	wg.Wait()
 }

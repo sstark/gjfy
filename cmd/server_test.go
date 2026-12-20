@@ -88,7 +88,7 @@ func TestAuthDBUpdatedAtRuntime(t *testing.T) {
 		return mockNow
 	})
 	defer monkey.Unpatch(time.Now)
-	store := make(store.SecretStore)
+	store := store.New()
 	urlbase := "http://localhost:9154"
 	postdata := bytes.NewReader([]byte(`{
 					"auth_token": "sometoken",

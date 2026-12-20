@@ -19,20 +19,19 @@ type jsonError struct {
 	Error string `json:"error"`
 }
 
-func HandleApiGet(memstore store.SecretStore, urlbase string, fNotify bool) http.Handler {
+func HandleApiGet(memstore *store.SecretStore, urlbase string, fNotify bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := path.Base(r.URL.Path)
-		if entry, ok := memstore.GetEntryInfo(id, urlbase, Get, ApiGet); !ok {
+		if entry, ok := memstore.Click(id, r, fNotify); !ok {
 			log.Printf("entry not found: %s", id)
 			jsonRespond(w, http.StatusNotFound, jsonError{"not found"})
 		} else {
-			memstore.Click(id, r, fNotify)
-			jsonRespond(w, http.StatusOK, entry)
+			jsonRespond(w, http.StatusOK, store.MakeEntryInfo(entry, id, urlbase, Get, ApiGet))
 		}
 	})
 }
 
-func HandleApiNew(memstore store.SecretStore, urlbase string, auth *tokendb.TokenDB) http.Handler {
+func HandleApiNew(memstore *store.SecretStore, urlbase string, auth *tokendb.TokenDB) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var entry store.StoreEntry
 
