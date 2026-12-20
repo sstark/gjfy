@@ -105,7 +105,7 @@ Running
 
 ### Subcommand `server`
 
-Choose the IP address and port gjfy listens on with the `-listen` parameter.
+Choose the IP address and port gjfy listens on with the `--listen` parameter.
 
 Examples:
 
@@ -113,12 +113,12 @@ Examples:
     gjfy server --listen '[::1]:4123'      # listen on localhost, IPv6 only
     gjfy server --listen ':6234'           # listen on all addresses, IPv4 and IPv6
 
-To tell gjfy its name as seen by users of the service, use the `-urlbase` parameter like so:
+To tell gjfy its name as seen by users of the service, use the `--urlbase` parameter like so:
 
     gjfy server --urlbase 'https://gjfy.example.org'
     gjfy server --urlbase 'https://gjfy.example.org:4123'
 
-To use TLS security add the `-tls` switch:
+To use TLS security add the `--tls` switch:
 
     gjfy server --tls
 
@@ -217,7 +217,7 @@ days.
 Email notifications
 -------------------
 
-To get notified if somebody uses the one time link, add the `-notify` flag to
+To get notified if somebody uses the one time link, add the `--notify` flag to
 the gjfy command line. gjfy will use the email address associated with the
 authentication token that was used when the secret was generated.
 
