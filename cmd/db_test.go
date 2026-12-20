@@ -3,8 +3,10 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/sstark/gjfy/httpio"
 	"github.com/sstark/gjfy/store"
+	"github.com/sstark/gjfy/tokendb"
 )
 
 // startAdmin serves the admin handlers for st on a new socket and returns
@@ -122,5 +125,116 @@ func TestDbErrors(t *testing.T) {
 	}
 	if err := dbImport(missing, strings.NewReader("{}"), &out); err == nil {
 		t.Errorf("import to missing socket succeeded")
+	}
+}
+
+// gjfyInstance is a server as "gjfy server --admin-socket" sets it up: one
+// store behind both the public API and the admin socket.
+type gjfyInstance struct {
+	api    *httptest.Server
+	socket string
+}
+
+func startInstance(t *testing.T, auth *tokendb.TokenDB) gjfyInstance {
+	t.Helper()
+	memstore := store.New()
+	socket := filepath.Join(t.TempDir(), "admin.sock")
+	serveAdminSocket(socket, memstore)
+	mux := http.NewServeMux()
+	api := httptest.NewServer(mux)
+	t.Cleanup(api.Close)
+	mux.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, api.URL, auth))
+	mux.Handle(httpio.ApiGet, httpio.HandleApiGet(memstore, api.URL, false))
+	return gjfyInstance{api, socket}
+}
+
+// getSecret retrieves a secret through the public API, which counts a click.
+func (g gjfyInstance) getSecret(t *testing.T, id string) (status int, entry store.StoreEntryInfo) {
+	t.Helper()
+	resp, err := http.Get(g.api.URL + httpio.ApiGet + id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	json.NewDecoder(resp.Body).Decode(&entry)
+	return resp.StatusCode, entry
+}
+
+// runGjfy runs the gjfy command line with args and the given stdin.
+func runGjfy(in io.Reader, args ...string) (stdout, stderr string, err error) {
+	var out, errOut bytes.Buffer
+	rootCmd.SetArgs(args)
+	rootCmd.SetIn(in)
+	rootCmd.SetOut(&out)
+	rootCmd.SetErr(&errOut)
+	defer func() {
+		// cobra keeps flag values and their "changed" state between runs
+		f := dbCmd.PersistentFlags().Lookup("admin-socket")
+		f.Value.Set("")
+		f.Changed = false
+		rootCmd.SetArgs(nil)
+		rootCmd.SetIn(nil)
+		rootCmd.SetOut(nil)
+		rootCmd.SetErr(nil)
+	}()
+	err = rootCmd.Execute()
+	return out.String(), errOut.String(), err
+}
+
+// TestDbEndToEnd moves a partly used secret from one server to another with
+// the gjfy db subcommands, as done when restarting gjfy.
+func TestDbEndToEnd(t *testing.T) {
+	if _, _, err := runGjfy(nil, "db", "export"); err == nil || !strings.Contains(err.Error(), "admin-socket") {
+		t.Errorf("db export without --admin-socket: got %v, wanted required flag error", err)
+	}
+
+	auth := tokendb.MakeTokenDB([]byte(`[{"token": "footoken", "email": "test@example.org"}]`))
+	old := startInstance(t, &auth)
+
+	resp, err := http.Post(old.api.URL+httpio.ApiNew, "application/json",
+		strings.NewReader(`{"auth_token": "footoken", "secret": "hunter2", "max_clicks": 2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created store.StoreEntryInfo
+	json.NewDecoder(resp.Body).Decode(&created)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("creating secret: got status %v", resp.StatusCode)
+	}
+	if status, e := old.getSecret(t, created.Id); status != http.StatusOK || e.Secret != "hunter2" {
+		t.Fatalf("first click on old server: got %v, %v", status, e)
+	}
+
+	dump, _, err := runGjfy(nil, "db", "export", "--admin-socket", old.socket)
+	if err != nil {
+		t.Fatalf("db export: %v", err)
+	}
+
+	restarted := startInstance(t, &auth)
+	_, stderr, err := runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket", restarted.socket)
+	if err != nil {
+		t.Fatalf("db import: %v", err)
+	}
+	if want := "imported 1 secrets, skipped 0\n"; stderr != want {
+		t.Errorf("db import printed %q, wanted %q", stderr, want)
+	}
+
+	// the click made before the restart still counts: one click is left
+	status, e := restarted.getSecret(t, created.Id)
+	if status != http.StatusOK || e.Secret != "hunter2" || e.Clicks != 1 || !e.DateAdded.Equal(created.DateAdded) {
+		t.Errorf("click on restarted server: got %v, %v", status, e)
+	}
+	if status, _ := restarted.getSecret(t, created.Id); status != http.StatusNotFound {
+		t.Errorf("third click: got status %v, wanted %v", status, http.StatusNotFound)
+	}
+
+	// importing the same dump again must not bring the used up secret back
+	_, stderr, err = runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket", restarted.socket)
+	if err != nil || stderr != "imported 0 secrets, skipped 1\n" {
+		t.Errorf("second db import: got %q, %v", stderr, err)
+	}
+	if status, _ := restarted.getSecret(t, created.Id); status != http.StatusNotFound {
+		t.Errorf("used up secret is retrievable again after second import")
 	}
 }

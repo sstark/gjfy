@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -54,7 +53,7 @@ var dbExportCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return dbExport(fDbAdminSocket, os.Stdout)
+		return dbExport(fDbAdminSocket, cmd.OutOrStdout())
 	},
 }
 
@@ -65,7 +64,7 @@ var dbImportCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return dbImport(fDbAdminSocket, os.Stdin, os.Stderr)
+		return dbImport(fDbAdminSocket, cmd.InOrStdin(), cmd.ErrOrStderr())
 	},
 }
 
