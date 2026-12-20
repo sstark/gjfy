@@ -246,8 +246,10 @@ can not be used.
 
 `$PWD/<file>` will take precedence over `/etc/gjfy/<file>` for above options.
 
-To trigger reloading of auth.db, logo.png, custom.css or userMessageView.txt
-you can send SIGHUP to the gjfy process.
+Changes to auth.db take effect by themselves, gjfy reads the file again when
+its content has changed. To trigger reloading of logo.png, custom.css or
+userMessageView.txt you can send SIGHUP to the gjfy process, which also
+reloads auth.db.
 
 Authentication
 --------------
@@ -273,8 +275,15 @@ add a section to the json list that is contained in it, like this:
         "email": "test@example.org"
     }
 
-Afterwards send gjfy a hangup signal (`killall -HUP gjfy`) to make it reload
-the file. In the logfile you will be informed about success or failure.
+gjfy notices the change by itself the next time somebody creates a secret,
+no restart or signal is needed. In the logfile you will be informed about
+success or failure. If the changed file is invalid, gjfy keeps using the
+previous tokens until the file is fixed. If auth.db is removed, no tokens are
+accepted anymore.
+
+When auth.db is mounted into a docker container as a single file, edit it in
+place. Editors that save by writing a new file and renaming it replace the
+file on the host, but the container keeps seeing the old one.
 
 Usage
 -----

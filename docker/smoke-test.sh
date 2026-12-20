@@ -82,6 +82,14 @@ link=$(curl -sk -d '{"auth_token":"smoketoken","secret":"apisecret"}' "$https/ap
 [[ $(get "$link") == "404" ]] || fail "second click on api secret"
 ok "secret created through the api can be retrieved once"
 
+# changing auth.db on the host, in place, takes effect without a signal
+echo '[{"token": "newtoken", "email": "smoke@example.org"}]' > "$GJFY_AUTH_DB"
+status=$(curl -sk -o /dev/null -w '%{http_code}' -d '{"auth_token":"newtoken","secret":"s"}' "$https/api/v1/new")
+[[ $status == 201 ]] || fail "new token after changing auth.db: $status"
+status=$(curl -sk -o /dev/null -w '%{http_code}' -d '{"auth_token":"smoketoken","secret":"s"}' "$https/api/v1/new")
+[[ $status == 401 ]] || fail "removed token after changing auth.db: $status"
+ok "changes to auth.db take effect without a signal"
+
 link=$(printf 'socketsecret' | compose exec -T gjfy gjfy secret add --max-clicks 2)
 [[ $link == "$https/g?id="* ]] || fail "secret add through the admin socket: $link"
 [[ $(get "$link") == "200 socketsecret" ]] || fail "first click on socket secret"
@@ -94,7 +102,7 @@ for _ in $(seq 20); do
     sleep 0.5
 done
 imported=$(printf '%s' "$dump" | compose exec -T gjfy gjfy db import 2>&1)
-[[ $imported == "imported 1 secrets, skipped 0" ]] || fail "db import: $imported"
+[[ $imported =~ ^imported\ [1-9][0-9]*\ secrets,\ skipped\ 0$ ]] || fail "db import: $imported"
 [[ $(get "$link") == "200 socketsecret" ]] || fail "secret lost when recreating the container"
 [[ $(get "$link") == "404" ]] || fail "imported secret got extra clicks"
 ok "secrets survive recreating the container with db export/import"

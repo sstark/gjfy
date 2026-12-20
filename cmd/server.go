@@ -57,10 +57,6 @@ func getURLBase() string {
 // updateFiles reads the assets the user can change during gjfy runtime.
 // This is supposed to be run once at the beginning and on SIGHUP.
 func updateFiles() *httpio.Assets {
-	auth := tokendb.MakeTokenDB(fileio.TryReadFile(tokendb.AuthFileName))
-	if auth == nil {
-		log.Println("auth db could not be loaded, please fix and reload")
-	}
 	css := fileio.FileOrFunc(fileio.CssFileName, func(fn string) []byte {
 		// default to embedded css if file not found
 		return fileio.CustomCss
@@ -70,7 +66,6 @@ func updateFiles() *httpio.Assets {
 		return fileio.GjfyLogo
 	})
 	return &httpio.Assets{
-		Auth:            auth,
 		Css:             css,
 		Logo:            logo,
 		UserMessageView: fileio.FileOrConst(fileio.UserMessageViewFilename, fileio.UserMessageViewDefaultText),
@@ -78,12 +73,19 @@ func updateFiles() *httpio.Assets {
 	}
 }
 
-// reloadAssets reads the assets again whenever a signal arrives on sig,
-// until sig is closed.
-func reloadAssets(sig <-chan os.Signal, assets *httpio.AssetStore) {
+// openAuthDB reads the auth.db found in the working directory or the
+// config directory. It is read again whenever it changes.
+func openAuthDB() *tokendb.File {
+	return tokendb.NewFile(func() string { return fileio.LocateFile(tokendb.AuthFileName) })
+}
+
+// reloadAssets reads the assets and auth.db again whenever a signal arrives
+// on sig, until sig is closed.
+func reloadAssets(sig <-chan os.Signal, assets *httpio.AssetStore, auth *tokendb.File) {
 	for range sig {
 		log.Println("reloading configuration...")
 		assets.Store(updateFiles())
+		auth.Reload()
 	}
 }
 
@@ -125,9 +127,10 @@ into the server subcommand)`,
 		go memstore.Expiry(time.Minute * expiryCheck)
 
 		assets := httpio.NewAssetStore(updateFiles())
+		auth := openAuthDB()
 		sighup := make(chan os.Signal, 1)
 		signal.Notify(sighup, syscall.SIGHUP)
-		go reloadAssets(sighup, assets)
+		go reloadAssets(sighup, assets, auth)
 
 		// View handlers
 		http.Handle("/", httpio.HandleIndex(fAllowAnonymous))
@@ -139,7 +142,7 @@ into the server subcommand)`,
 
 		// API handlers
 		http.Handle(httpio.ApiGet, httpio.HandleApiGet(memstore, getURLBase(), fNotify))
-		http.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, getURLBase(), assets))
+		http.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, getURLBase(), auth))
 
 		// Static handlers
 		http.Handle(httpio.Fav, httpio.HandleStaticFav())

@@ -49,23 +49,29 @@ func TryReadFile(fn string) []byte {
 // find this file. In the case of success it returns the full path name,
 // otherwise it returns the empty string.
 func TryFile(fn string) string {
-	var dirs []string
-	cwd, err := os.Getwd()
-	if err == nil {
-		dirs = append(dirs, cwd)
+	pn := LocateFile(fn)
+	if pn == "" {
+		log.Println("could not find", fn)
 	} else {
-		log.Println("could not get working directory")
+		log.Printf("found %s in %s\n", fn, path.Dir(pn))
+	}
+	return pn
+}
+
+// LocateFile works like TryFile, but does not log. The working directory
+// takes precedence over the config directory.
+func LocateFile(fn string) string {
+	var dirs []string
+	if cwd, err := os.Getwd(); err == nil {
+		dirs = append(dirs, cwd)
 	}
 	dirs = append(dirs, configDir)
 	for _, dir := range dirs {
 		pn := path.Join(dir, fn)
-		f, err := os.Open(pn)
-		if err == nil {
-			log.Printf("found %s in %s\n", fn, dir)
+		if f, err := os.Open(pn); err == nil {
 			f.Close()
 			return pn
 		}
 	}
-	log.Println("could not find", fn)
 	return ""
 }

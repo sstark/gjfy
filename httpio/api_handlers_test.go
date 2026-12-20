@@ -77,7 +77,7 @@ func TestHandleApiNew(t *testing.T) {
 				}`))
 	req, _ := http.NewRequest("POST", urlbase+ApiNew, postdata)
 	rr := httptest.NewRecorder()
-	handler := HandleApiNew(secretStore, urlbase, NewAssetStore(&Assets{Auth: auth}))
+	handler := HandleApiNew(secretStore, urlbase, auth)
 	handler.ServeHTTP(rr, req)
 	if status := rr.Code; status != http.StatusCreated {
 		t.Errorf("handler returned wrong status code: got %v, wanted %v", status, http.StatusCreated)
@@ -108,7 +108,7 @@ func TestHandleApiNewUnauthorized(t *testing.T) {
 				}`))
 	req, _ := http.NewRequest("POST", urlbase+ApiNew, postdata)
 	rr := httptest.NewRecorder()
-	handler := HandleApiNew(secretStore, urlbase, NewAssetStore(&Assets{Auth: auth}))
+	handler := HandleApiNew(secretStore, urlbase, auth)
 	handler.ServeHTTP(rr, req)
 	if status := rr.Code; status != http.StatusUnauthorized {
 		t.Errorf("handler returned wrong status code: got %v, wanted %v", status, http.StatusUnauthorized)
@@ -159,7 +159,7 @@ func TestHandleApiNewMalformed(t *testing.T) {
 				}`))
 	req, _ := http.NewRequest("POST", urlbase+ApiNew, postdata)
 	rr := httptest.NewRecorder()
-	handler := HandleApiNew(secretStore, urlbase, NewAssetStore(&Assets{Auth: auth}))
+	handler := HandleApiNew(secretStore, urlbase, auth)
 	handler.ServeHTTP(rr, req)
 	if status := rr.Code; status != http.StatusUnprocessableEntity {
 		t.Errorf("handler returned wrong status code: got %v, wanted %v", status, http.StatusUnprocessableEntity)
@@ -243,7 +243,7 @@ func TestHandleApiNewRejects(t *testing.T) {
 			secretStore := store.New()
 			req, _ := http.NewRequest("POST", ApiNew, strings.NewReader(test.body))
 			rr := httptest.NewRecorder()
-			HandleApiNew(secretStore, "http://localhost:9154", NewAssetStore(&Assets{Auth: auth})).ServeHTTP(rr, req)
+			HandleApiNew(secretStore, "http://localhost:9154", auth).ServeHTTP(rr, req)
 			if rr.Code != http.StatusUnprocessableEntity {
 				t.Errorf("got status %v, wanted %v", rr.Code, http.StatusUnprocessableEntity)
 			}
@@ -262,7 +262,7 @@ func TestHandleApiNewLimits(t *testing.T) {
 	secretStore := store.New()
 	req, _ := http.NewRequest("POST", ApiNew, strings.NewReader(`{"auth_token":"footoken","secret":"s","max_clicks":5,"valid_for":365}`))
 	rr := httptest.NewRecorder()
-	HandleApiNew(secretStore, "http://localhost:9154", NewAssetStore(&Assets{Auth: auth})).ServeHTTP(rr, req)
+	HandleApiNew(secretStore, "http://localhost:9154", auth).ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("got status %v, wanted %v: %s", rr.Code, http.StatusCreated, rr.Body)
 	}

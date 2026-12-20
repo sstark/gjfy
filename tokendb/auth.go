@@ -2,6 +2,7 @@ package tokendb
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 
 	"github.com/sstark/gjfy/store"
@@ -18,24 +19,33 @@ type AuthToken struct {
 
 type TokenDB []AuthToken
 
+// MakeTokenDB parses an auth token database like ParseTokenDB, but only
+// logs errors and returns nil then.
 func MakeTokenDB(b []byte) TokenDB {
-	var tokens TokenDB
-	err := json.Unmarshal(b, &tokens)
+	tokens, err := ParseTokenDB(b)
 	if err != nil {
 		log.Println("error reading auth token db:", err)
-	}
-	for i, entry := range tokens {
-		if entry.Token == "" {
-			log.Printf("token field empty or missing in entry #%d", i)
-			return nil
-		}
-		if entry.Email == "" {
-			log.Printf("email field empty or missing in entry #%d", i)
-			return nil
-		}
+		return nil
 	}
 	log.Printf("found %d auth tokens\n", len(tokens))
 	return tokens
+}
+
+// ParseTokenDB parses and checks an auth token database.
+func ParseTokenDB(b []byte) (TokenDB, error) {
+	var tokens TokenDB
+	if err := json.Unmarshal(b, &tokens); err != nil {
+		return nil, err
+	}
+	for i, entry := range tokens {
+		if entry.Token == "" {
+			return nil, fmt.Errorf("token field empty or missing in entry #%d", i)
+		}
+		if entry.Email == "" {
+			return nil, fmt.Errorf("email field empty or missing in entry #%d", i)
+		}
+	}
+	return tokens, nil
 }
 
 func (db TokenDB) findToken(token string) (email string) {

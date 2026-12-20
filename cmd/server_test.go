@@ -49,23 +49,11 @@ func TestUpdateFiles(t *testing.T) {
 	a1 := updateFiles()
 	time.Sleep(time.Millisecond * 2)
 	a2 := updateFiles()
-	if !reflect.DeepEqual(a1.Auth, a2.Auth) || !reflect.DeepEqual(a1.Css, a2.Css) || !reflect.DeepEqual(a1.Logo, a2.Logo) || a1.UserMessageView != a2.UserMessageView {
+	if !reflect.DeepEqual(a1.Css, a2.Css) || !reflect.DeepEqual(a1.Logo, a2.Logo) || a1.UserMessageView != a2.UserMessageView {
 		t.Errorf("Running updateFiles twice gives differing results")
 	}
 	if a1.Updated.Equal(a2.Updated) {
 		t.Errorf("Timestamp did not change between updates")
-	}
-	createAuthDBFile(tmpdir, `[{
-        "token": "test",
-        "email": "test@example.org"
-    },
-    {
-        "token": "test3",
-        "email": "foobar@example.org"
-    }
-]`)
-	if reflect.DeepEqual(a2.Auth, updateFiles().Auth) {
-		t.Errorf("auth.db was not updated after changing file")
 	}
 	userMessage := "foo bar baz!"
 	createUserMessageViewFile(tmpdir, userMessage)
@@ -75,7 +63,8 @@ func TestUpdateFiles(t *testing.T) {
 }
 
 // Try posting a secret without proper token, then update the auth.db
-// file with the correct token, reload it and make sure posting works.
+// file with the correct token and make sure posting works, without
+// reloading by SIGHUP.
 func TestAuthDBUpdatedAtRuntime(t *testing.T) {
 	tmpdir, _ := os.MkdirTemp("", "gjfy_test")
 	os.Chdir(tmpdir)
@@ -84,7 +73,7 @@ func TestAuthDBUpdatedAtRuntime(t *testing.T) {
         "email": "test@example.org"
     }
 ]`)
-	assets := httpio.NewAssetStore(updateFiles())
+	auth := openAuthDB()
 	monkey.Patch(time.Now, func() time.Time {
 		return mockNow
 	})
@@ -98,7 +87,7 @@ func TestAuthDBUpdatedAtRuntime(t *testing.T) {
 				}`))
 	req, _ := http.NewRequest("POST", urlbase+httpio.ApiNew, postdata)
 	rr := httptest.NewRecorder()
-	handler := httpio.HandleApiNew(store, urlbase, assets)
+	handler := httpio.HandleApiNew(store, urlbase, auth)
 	handler.ServeHTTP(rr, req)
 	if status := rr.Code; status != http.StatusUnauthorized {
 		t.Errorf("handler returned wrong status code: got %v, wanted %v", status, http.StatusUnauthorized)
@@ -118,7 +107,6 @@ func TestAuthDBUpdatedAtRuntime(t *testing.T) {
         "email": "other@example.org"
     }
 ]`)
-	assets.Store(updateFiles())
 	postdata2 := bytes.NewReader([]byte(`{
 					"auth_token": "sometoken",
 					"secret": "sekrit",
@@ -137,22 +125,24 @@ func TestAuthDBUpdatedAtRuntime(t *testing.T) {
 	}
 }
 
-// Reloading assets while requests are served must be free of data races
-// (run with -race), and requests must see the reloaded auth.db.
+// Reloading assets and auth.db, by SIGHUP and because auth.db changed,
+// while requests are served must be free of data races (run with -race),
+// and requests must see the changed auth.db.
 func TestReloadAssetsConcurrent(t *testing.T) {
 	tmpdir := t.TempDir()
 	t.Chdir(tmpdir)
 	createAuthDBFile(tmpdir, `[{"token": "oldtoken", "email": "test@example.org"}]`)
 	assets := httpio.NewAssetStore(updateFiles())
+	auth := openAuthDB()
 	sig := make(chan os.Signal)
 	defer close(sig)
-	go reloadAssets(sig, assets)
+	go reloadAssets(sig, assets, auth)
 
 	memstore := store.New()
 	memstore.NewEntry("secret", 1000000, 1, "", "id")
 	urlbase := "http://localhost:9154"
 	handlers := map[string]http.Handler{
-		httpio.ApiNew: httpio.HandleApiNew(memstore, urlbase, assets),
+		httpio.ApiNew: httpio.HandleApiNew(memstore, urlbase, auth),
 		httpio.Get:    httpio.HandleGet(memstore, urlbase, false, assets),
 		httpio.Css:    httpio.HandleStaticCss(assets),
 		httpio.Logo:   httpio.HandleStaticLogo(assets),
@@ -181,11 +171,13 @@ func TestReloadAssetsConcurrent(t *testing.T) {
 	}
 	for i := 0; i < 20; i++ {
 		sig <- syscall.SIGHUP
+		// a different size, so the change is noticed
+		createAuthDBFile(tmpdir, `[{"token": "oldtoken", "email": "test@example.org"}`+strings.Repeat(" ", i%2)+`]`)
 	}
 	wg.Wait()
 
+	// no SIGHUP: the change is noticed by itself
 	createAuthDBFile(tmpdir, `[{"token": "newtoken", "email": "test@example.org"}]`)
-	sig <- syscall.SIGHUP
 	deadline := time.Now().Add(2 * time.Second)
 	for request(httpio.ApiNew, "newtoken") != http.StatusCreated {
 		if time.Now().After(deadline) {

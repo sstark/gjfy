@@ -3,14 +3,11 @@ package httpio
 import (
 	"sync/atomic"
 	"time"
-
-	"github.com/sstark/gjfy/tokendb"
 )
 
 // Assets are the files that can be changed while gjfy runs. They are
-// reloaded together on SIGHUP.
+// reloaded together on SIGHUP. auth.db is handled by tokendb.File.
 type Assets struct {
-	Auth            tokendb.TokenDB
 	Css             []byte
 	Logo            []byte
 	UserMessageView string

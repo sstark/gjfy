@@ -30,13 +30,19 @@ func HandleApiGet(memstore *store.SecretStore, urlbase string, fNotify bool) htt
 	})
 }
 
+// Authorizer decides whether the auth token in entry may create secrets. It
+// replaces the token by the email address of its owner.
+type Authorizer interface {
+	IsAuthorized(entry *store.StoreEntry) bool
+}
+
 // apiNewRequest is the request to create a new secret via the public API.
 type apiNewRequest struct {
 	NewSecret
 	AuthToken string `json:"auth_token"`
 }
 
-func HandleApiNew(memstore *store.SecretStore, urlbase string, assets *AssetStore) http.Handler {
+func HandleApiNew(memstore *store.SecretStore, urlbase string, auth Authorizer) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req apiNewRequest
 
@@ -53,7 +59,7 @@ func HandleApiNew(memstore *store.SecretStore, urlbase string, assets *AssetStor
 			return
 		}
 		entry := req.entry(req.AuthToken)
-		if !assets.Load().Auth.IsAuthorized(&entry) {
+		if !auth.IsAuthorized(&entry) {
 			log.Printf("unauthorized when trying to make new entry")
 			jsonRespond(w, http.StatusUnauthorized, jsonError{"unauthorized"})
 			return

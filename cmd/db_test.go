@@ -145,7 +145,7 @@ func startInstance(t *testing.T, auth tokendb.TokenDB) gjfyInstance {
 	t.Cleanup(api.Close)
 	socket := filepath.Join(t.TempDir(), "admin.sock")
 	serveAdminSocket(socket, memstore, api.URL)
-	mux.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, api.URL, httpio.NewAssetStore(&httpio.Assets{Auth: auth})))
+	mux.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, api.URL, auth))
 	mux.Handle(httpio.ApiGet, httpio.HandleApiGet(memstore, api.URL, false))
 	return gjfyInstance{api, socket}
 }
