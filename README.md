@@ -3,20 +3,8 @@
 one time link server
 ====================
 
-> [!WARNING]
-> Changes in development (master) version:
-
-- Next release 2.0 will be reworked in several ways. Main visible change is
-that more functionality will be added to the gjfy binary itself, e. g. posting
-secrets. Other additions are planned.
-- A recent go release is needed to build.
-- Existing functionality has been moved into `server` subcommand. Just use
-`gjfy server` wherever you called just `gjfy` before
-- Flags have been changed to be posix compatible (-> `--` instead of `-`). Just
-add another `-` in front of every option. You may now use short options too,
-see help.
-- You should be able to build and use the master branch if you follow above
-notes, but it has not been tested a lot yet.
+> [!IMPORTANT]
+> Version 2.0 has breaking changes, please check the [2.0 release notes](https://github.com/sstark/gjfy/releases) before upgrading.
 
 What does it do?
 ----------------
@@ -80,7 +68,8 @@ gjfy yourself, in case you prefer that:
 
 If you do not have a go environment installed already, install it from your
 linux distribution repository (e. g. `apt-get install golang-go`) or download
-it from the [go home page](https://golang.org/dl/).
+it from the [go home page](https://golang.org/dl/). Go 1.24 or newer is
+needed.
 
 Download the code and run `make`, it will create a single binary file for
 easy deployment.
