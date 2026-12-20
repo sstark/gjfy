@@ -29,7 +29,7 @@ func withDefaultSocket(t *testing.T, path string) {
 }
 
 func TestAdminSocketDefaultPath(t *testing.T) {
-	g := startInstance(t, &testAuth)
+	g := startInstance(t, testAuth)
 	withDefaultSocket(t, g.socket)
 	t.Setenv("GJFY_URL", "")
 
@@ -51,7 +51,7 @@ func TestAdminSocketDefaultPath(t *testing.T) {
 }
 
 func TestSecretAddPrefersURLFromEnv(t *testing.T) {
-	g := startInstance(t, &testAuth)
+	g := startInstance(t, testAuth)
 	withDefaultSocket(t, filepath.Join(t.TempDir(), "missing.sock"))
 	t.Setenv("GJFY_URL", g.api.URL)
 	t.Setenv("GJFY_TOKEN", "footoken")
@@ -91,7 +91,7 @@ func TestAdminSocketErrors(t *testing.T) {
 		"stale":   {stale, "nothing listens on admin socket " + stale + ", is gjfy server running?"},
 	}
 	if os.Getuid() != 0 { // root may use any socket
-		g := startInstance(t, &testAuth)
+		g := startInstance(t, testAuth)
 		os.Chmod(g.socket, 0)
 		tests["no permission"] = struct{ path, err string }{g.socket,
 			"no permission to use admin socket " + g.socket + ", run as the user gjfy server runs as"}

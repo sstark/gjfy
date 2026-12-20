@@ -24,7 +24,7 @@ func linkID(t *testing.T, link string) string {
 }
 
 func TestSecretAddAdminSocket(t *testing.T) {
-	g := startInstance(t, &testAuth)
+	g := startInstance(t, testAuth)
 	out, _, err := runGjfy(strings.NewReader("hunter2\n"),
 		"secret", "add", "--admin-socket-path", g.socket, "--max-clicks", "2", "--valid-for", "3")
 	if err != nil {
@@ -46,7 +46,7 @@ func TestSecretAddAdminSocket(t *testing.T) {
 }
 
 func TestSecretAddAdminSocketEmail(t *testing.T) {
-	g := startInstance(t, &testAuth)
+	g := startInstance(t, testAuth)
 	out, _, err := runGjfy(strings.NewReader("hunter2"), "secret", "add", "--admin-socket-path", g.socket, "--email", "a@example.org")
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestSecretAddAdminSocketEmail(t *testing.T) {
 }
 
 func TestSecretAddURL(t *testing.T) {
-	g := startInstance(t, &testAuth)
+	g := startInstance(t, testAuth)
 	tokenFile := filepath.Join(t.TempDir(), "token")
 	os.WriteFile(tokenFile, []byte("footoken\n"), 0o600)
 	tests := map[string]struct {
@@ -95,7 +95,7 @@ func TestSecretAddURL(t *testing.T) {
 }
 
 func TestSecretAddErrors(t *testing.T) {
-	g := startInstance(t, &testAuth)
+	g := startInstance(t, testAuth)
 	t.Setenv("GJFY_URL", "")
 	tests := map[string]struct {
 		token, stdin string

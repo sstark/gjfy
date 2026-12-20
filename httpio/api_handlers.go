@@ -8,7 +8,6 @@ import (
 	"path"
 
 	"github.com/sstark/gjfy/store"
-	"github.com/sstark/gjfy/tokendb"
 )
 
 const (
@@ -37,7 +36,7 @@ type apiNewRequest struct {
 	AuthToken string `json:"auth_token"`
 }
 
-func HandleApiNew(memstore *store.SecretStore, urlbase string, auth *tokendb.TokenDB) http.Handler {
+func HandleApiNew(memstore *store.SecretStore, urlbase string, assets *AssetStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req apiNewRequest
 
@@ -54,7 +53,7 @@ func HandleApiNew(memstore *store.SecretStore, urlbase string, auth *tokendb.Tok
 			return
 		}
 		entry := req.entry(req.AuthToken)
-		if !auth.IsAuthorized(&entry) {
+		if !assets.Load().Auth.IsAuthorized(&entry) {
 			log.Printf("unauthorized when trying to make new entry")
 			jsonRespond(w, http.StatusUnauthorized, jsonError{"unauthorized"})
 			return

@@ -3,7 +3,6 @@ package httpio
 import (
 	"bytes"
 	"net/http"
-	"time"
 
 	"github.com/sstark/gjfy/fileio"
 	"github.com/sstark/gjfy/misc"
@@ -25,19 +24,17 @@ func HandleStaticLogoSmall() http.Handler {
 	})
 }
 
-func HandleStaticCss(cssp *[]byte, updatedp *time.Time) http.Handler {
+func HandleStaticCss(assets *AssetStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		css := *cssp
-		updated := *updatedp
-		http.ServeContent(w, r, fileio.CssFileName, updated, bytes.NewReader(css))
+		a := assets.Load()
+		http.ServeContent(w, r, fileio.CssFileName, a.Updated, bytes.NewReader(a.Css))
 	})
 }
 
-func HandleStaticLogo(logop *[]byte, updatedp *time.Time) http.Handler {
+func HandleStaticLogo(assets *AssetStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		logo := *logop
-		updated := *updatedp
-		http.ServeContent(w, r, fileio.LogoFileName, updated, bytes.NewReader(logo))
+		a := assets.Load()
+		http.ServeContent(w, r, fileio.LogoFileName, a.Updated, bytes.NewReader(a.Logo))
 	})
 }
 

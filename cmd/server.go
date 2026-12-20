@@ -29,17 +29,12 @@ const (
 )
 
 var (
-	auth             tokendb.TokenDB
-	css              []byte
-	logo             []byte
-	updated          = time.Time{}
 	fListen          string
 	fURLBase         string
 	fNotify          bool
 	fAllowAnonymous  bool
 	fAdminSocket     bool
 	fAdminSocketPath string
-	userMessageView  string
 )
 
 func Log(handler http.Handler) http.Handler {
@@ -59,28 +54,37 @@ func getURLBase() string {
 	return fmt.Sprintf("http://%s:%s", defaultHostname, port)
 }
 
-// updateFiles returns values for the (global) variables for those assets
-// the the user can change/update during gjfy runtime. This is supposed
-// to be run once at the beginning and on SIGHUP.
-// The returned values need to be assigned to the corresponding (global)
-// variables.
-// The last return value contains the time of the last update.
-func updateFiles() (auth tokendb.TokenDB, css, logo []byte, userMessageView string, updated time.Time) {
-	auth = tokendb.MakeTokenDB(fileio.TryReadFile(tokendb.AuthFileName))
+// updateFiles reads the assets the user can change during gjfy runtime.
+// This is supposed to be run once at the beginning and on SIGHUP.
+func updateFiles() *httpio.Assets {
+	auth := tokendb.MakeTokenDB(fileio.TryReadFile(tokendb.AuthFileName))
 	if auth == nil {
 		log.Println("auth db could not be loaded, please fix and reload")
 	}
-	css = fileio.FileOrFunc(fileio.CssFileName, func(fn string) []byte {
+	css := fileio.FileOrFunc(fileio.CssFileName, func(fn string) []byte {
 		// default to embedded css if file not found
 		return fileio.CustomCss
 	})
-	logo = fileio.FileOrFunc(fileio.LogoFileName, func(fn string) []byte {
+	logo := fileio.FileOrFunc(fileio.LogoFileName, func(fn string) []byte {
 		// default to embedded logo if file not found
 		return fileio.GjfyLogo
 	})
-	userMessageView = fileio.FileOrConst(fileio.UserMessageViewFilename, fileio.UserMessageViewDefaultText)
-	updated = time.Now()
-	return
+	return &httpio.Assets{
+		Auth:            auth,
+		Css:             css,
+		Logo:            logo,
+		UserMessageView: fileio.FileOrConst(fileio.UserMessageViewFilename, fileio.UserMessageViewDefaultText),
+		Updated:         time.Now(),
+	}
+}
+
+// reloadAssets reads the assets again whenever a signal arrives on sig,
+// until sig is closed.
+func reloadAssets(sig <-chan os.Signal, assets *httpio.AssetStore) {
+	for range sig {
+		log.Println("reloading configuration...")
+		assets.Store(updateFiles())
+	}
 }
 
 func init() {
@@ -120,21 +124,14 @@ into the server subcommand)`,
 		}
 		go memstore.Expiry(time.Minute * expiryCheck)
 
-		auth, css, logo, userMessageView, updated = updateFiles()
-
+		assets := httpio.NewAssetStore(updateFiles())
 		sighup := make(chan os.Signal, 1)
 		signal.Notify(sighup, syscall.SIGHUP)
-		go func() {
-			for {
-				<-sighup
-				log.Println("reloading configuration...")
-				auth, css, logo, userMessageView, updated = updateFiles()
-			}
-		}()
+		go reloadAssets(sighup, assets)
 
 		// View handlers
 		http.Handle("/", httpio.HandleIndex(fAllowAnonymous))
-		http.Handle(httpio.Get, httpio.HandleGet(memstore, getURLBase(), fNotify, &userMessageView))
+		http.Handle(httpio.Get, httpio.HandleGet(memstore, getURLBase(), fNotify, assets))
 		http.Handle(httpio.Info, httpio.HandleInfo(memstore, getURLBase()))
 		if fAllowAnonymous {
 			http.Handle(httpio.Create, httpio.HandleCreate(memstore, getURLBase()))
@@ -142,13 +139,13 @@ into the server subcommand)`,
 
 		// API handlers
 		http.Handle(httpio.ApiGet, httpio.HandleApiGet(memstore, getURLBase(), fNotify))
-		http.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, getURLBase(), &auth))
+		http.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, getURLBase(), assets))
 
 		// Static handlers
 		http.Handle(httpio.Fav, httpio.HandleStaticFav())
 		http.Handle(httpio.LogoSmall, httpio.HandleStaticLogoSmall())
-		http.Handle(httpio.Css, httpio.HandleStaticCss(&css, &updated))
-		http.Handle(httpio.Logo, httpio.HandleStaticLogo(&logo, &updated))
+		http.Handle(httpio.Css, httpio.HandleStaticCss(assets))
+		http.Handle(httpio.Logo, httpio.HandleStaticLogo(assets))
 		http.Handle(httpio.ClientShell, httpio.HandleStaticClientShellScript(getURLBase()))
 
 		if fNotify {

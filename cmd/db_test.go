@@ -137,7 +137,7 @@ type gjfyInstance struct {
 	socket string
 }
 
-func startInstance(t *testing.T, auth *tokendb.TokenDB) gjfyInstance {
+func startInstance(t *testing.T, auth tokendb.TokenDB) gjfyInstance {
 	t.Helper()
 	memstore := store.New()
 	mux := http.NewServeMux()
@@ -145,7 +145,7 @@ func startInstance(t *testing.T, auth *tokendb.TokenDB) gjfyInstance {
 	t.Cleanup(api.Close)
 	socket := filepath.Join(t.TempDir(), "admin.sock")
 	serveAdminSocket(socket, memstore, api.URL)
-	mux.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, api.URL, auth))
+	mux.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, api.URL, httpio.NewAssetStore(&httpio.Assets{Auth: auth})))
 	mux.Handle(httpio.ApiGet, httpio.HandleApiGet(memstore, api.URL, false))
 	return gjfyInstance{api, socket}
 }
@@ -199,7 +199,7 @@ func runGjfy(in io.Reader, args ...string) (stdout, stderr string, err error) {
 func TestDbEndToEnd(t *testing.T) {
 
 	auth := tokendb.MakeTokenDB([]byte(`[{"token": "footoken", "email": "test@example.org"}]`))
-	old := startInstance(t, &auth)
+	old := startInstance(t, auth)
 
 	resp, err := http.Post(old.api.URL+httpio.ApiNew, "application/json",
 		strings.NewReader(`{"auth_token": "footoken", "secret": "hunter2", "max_clicks": 2}`))
@@ -221,7 +221,7 @@ func TestDbEndToEnd(t *testing.T) {
 		t.Fatalf("db export: %v", err)
 	}
 
-	restarted := startInstance(t, &auth)
+	restarted := startInstance(t, auth)
 	_, stderr, err := runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket-path", restarted.socket)
 	if err != nil {
 		t.Fatalf("db import: %v", err)
