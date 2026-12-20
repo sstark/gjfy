@@ -164,11 +164,12 @@ func TestHandleApiNewMalformed(t *testing.T) {
 	if status := rr.Code; status != http.StatusUnprocessableEntity {
 		t.Errorf("handler returned wrong status code: got %v, wanted %v", status, http.StatusUnprocessableEntity)
 	}
-	expected := `{"error":"json: cannot unmarshal number into Go struct field apiNewRequest.secret of type string"}
-`
-	if rr.Body.String() != expected {
-		t.Errorf("handler returned unexpected body: got\n%v want\n%v",
-			rr.Body.String(), expected)
+	// The exact wording, e.g. how embedded fields are named, depends on the
+	// go version, so only check the stable parts.
+	body := rr.Body.String()
+	if !strings.HasPrefix(body, `{"error":"json: cannot unmarshal number into Go struct field `) ||
+		!strings.HasSuffix(body, `secret of type string"}`+"\n") {
+		t.Errorf("handler returned unexpected body: %v", body)
 	}
 }
 
