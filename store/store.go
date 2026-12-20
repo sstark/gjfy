@@ -45,11 +45,14 @@ type StoreEntryInfo struct {
 type SecretStore struct {
 	mu      sync.RWMutex
 	entries map[string]StoreEntry
+	// used holds the ids of used up secrets until they would have expired,
+	// so that importing an old dump cannot bring them back.
+	used map[string]time.Time
 }
 
 // New returns an empty SecretStore.
 func New() *SecretStore {
-	return &SecretStore{entries: make(map[string]StoreEntry)}
+	return &SecretStore{entries: make(map[string]StoreEntry), used: make(map[string]time.Time)}
 }
 
 // hashStruct returns a hash from an arbitrary structure, usable in a URL.
@@ -133,6 +136,7 @@ func (st *SecretStore) Click(id string, r *http.Request, fNotify bool) (StoreEnt
 	} else {
 		// max clicks reached, delete entry from store
 		delete(st.entries, id)
+		st.used[id] = expiryDate(entry)
 	}
 	st.mu.Unlock()
 	if fNotify {
@@ -171,11 +175,21 @@ func (st *SecretStore) expire(now time.Time) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	for id, e := range st.entries {
-		if now.After(e.DateAdded.Add(expFactor(e.ValidFor))) {
+		if now.After(expiryDate(e)) {
 			log.Printf("%s expired\n", id)
 			delete(st.entries, id)
 		}
 	}
+	for id, expires := range st.used {
+		if now.After(expires) {
+			delete(st.used, id)
+		}
+	}
+}
+
+// expiryDate returns the time after which an entry is expired.
+func expiryDate(e StoreEntry) time.Time {
+	return e.DateAdded.Add(expFactor(e.ValidFor))
 }
 
 // DumpVersion is the version of the Dump format.
@@ -186,6 +200,8 @@ const DumpVersion = 1
 type Dump struct {
 	Version int                   `json:"version"`
 	Secrets map[string]StoreEntry `json:"secrets"`
+	// Used maps the ids of used up secrets to their expiry date.
+	Used map[string]time.Time `json:"used,omitempty"`
 }
 
 // Export returns a copy of all entries in the store.
@@ -196,7 +212,11 @@ func (st *SecretStore) Export() Dump {
 	for id, e := range st.entries {
 		secrets[id] = e
 	}
-	return Dump{DumpVersion, secrets}
+	used := make(map[string]time.Time, len(st.used))
+	for id, expires := range st.used {
+		used[id] = expires
+	}
+	return Dump{DumpVersion, secrets, used}
 }
 
 // importable reports whether an exported entry may be added to the store.
@@ -207,12 +227,13 @@ func importable(id string, e StoreEntry, now time.Time) bool {
 		e.Clicks >= 0 && e.Clicks < e.MaxClicks &&
 		e.ValidFor > 0 &&
 		!e.DateAdded.IsZero() && !e.DateAdded.After(now) &&
-		!now.After(e.DateAdded.Add(expFactor(e.ValidFor)))
+		!now.After(expiryDate(e))
 }
 
 // Import adds the entries of an exported dump to the store, keeping their
 // ids, click counts and creation dates. Entries that are expired, used up,
-// otherwise invalid or whose id already exists are skipped.
+// otherwise invalid or whose id already exists are skipped. The ids of used
+// up secrets are taken over from the dump.
 func (st *SecretStore) Import(d Dump) (added, skipped int, err error) {
 	if d.Version != DumpVersion {
 		return 0, 0, fmt.Errorf("unsupported dump version %d", d.Version)
@@ -220,8 +241,15 @@ func (st *SecretStore) Import(d Dump) (added, skipped int, err error) {
 	now := time.Now()
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	for id, expires := range d.Used {
+		if id != "" && now.Before(expires) {
+			st.used[id] = expires
+		}
+	}
 	for id, e := range d.Secrets {
-		if _, exists := st.entries[id]; exists || !importable(id, e, now) {
+		_, exists := st.entries[id]
+		_, used := st.used[id]
+		if exists || used || !importable(id, e, now) {
 			skipped++
 			continue
 		}

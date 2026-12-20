@@ -253,7 +253,7 @@ func TestStore_ImportSkips(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			st := New()
 			st.NewEntry("original", 1, 1, "auth", "existing")
-			added, skipped, err := st.Import(Dump{DumpVersion, map[string]StoreEntry{test.id: test.entry}})
+			added, skipped, err := st.Import(Dump{Version: DumpVersion, Secrets: map[string]StoreEntry{test.id: test.entry}})
 			if err != nil || added != 0 || skipped != 1 {
 				t.Errorf("got added=%d skipped=%d err=%v, wanted 0, 1, nil", added, skipped, err)
 			}
@@ -264,7 +264,7 @@ func TestStore_ImportSkips(t *testing.T) {
 	}
 	t.Run("valid", func(t *testing.T) {
 		st := New()
-		added, skipped, err := st.Import(Dump{DumpVersion, map[string]StoreEntry{"v": valid}})
+		added, skipped, err := st.Import(Dump{Version: DumpVersion, Secrets: map[string]StoreEntry{"v": valid}})
 		if err != nil || added != 1 || skipped != 0 {
 			t.Errorf("got added=%d skipped=%d err=%v, wanted 1, 0, nil", added, skipped, err)
 		}
@@ -275,5 +275,50 @@ func TestStore_ImportWrongVersion(t *testing.T) {
 	st := New()
 	if _, _, err := st.Import(Dump{Version: 99}); err == nil {
 		t.Errorf("import of unknown dump version succeeded")
+	}
+}
+
+// A dump taken before a secret was used up must not bring it back.
+func TestStore_ImportDoesNotReviveUsedSecrets(t *testing.T) {
+	st := New()
+	st.NewEntry("secret", 1, 1, "auth", "id")
+	before := st.Export()
+	req := httptest.NewRequest("GET", "/id", nil)
+	st.Click("id", req, false)
+
+	added, skipped, err := st.Import(before)
+	if err != nil || added != 0 || skipped != 1 {
+		t.Errorf("got added=%d skipped=%d err=%v, wanted 0, 1, nil", added, skipped, err)
+	}
+	if _, ok := st.Click("id", req, false); ok {
+		t.Errorf("used up secret was revived by import")
+	}
+
+	// the used ids move on with the next export, so the old dump stays
+	// harmless after another restart
+	restarted := New()
+	restarted.Import(st.Export())
+	added, skipped, _ = restarted.Import(before)
+	if added != 0 || skipped != 1 {
+		t.Errorf("after restart: got added=%d skipped=%d, wanted 0, 1", added, skipped)
+	}
+}
+
+func TestStore_UsedIdsExpire(t *testing.T) {
+	st := New()
+	st.NewEntry("secret", 1, 1, "auth", "id")
+	st.Click("id", httptest.NewRequest("GET", "/id", nil), false)
+	if len(st.Export().Used) != 1 {
+		t.Fatalf("used up secret not remembered")
+	}
+	st.expire(time.Now().Add(25 * time.Hour))
+	if len(st.Export().Used) != 0 {
+		t.Errorf("used id kept after the secret would have expired")
+	}
+	// expired used ids in a dump are not taken over
+	other := New()
+	other.Import(Dump{Version: DumpVersion, Used: map[string]time.Time{"old": time.Now().Add(-time.Hour)}})
+	if len(other.Export().Used) != 0 {
+		t.Errorf("expired used id was imported")
 	}
 }
