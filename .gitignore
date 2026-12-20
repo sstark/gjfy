@@ -4,3 +4,5 @@ coverage.out
 gjfy
 gjfy.crt
 gjfy.key
+docker/auth.db
+docker/certs/

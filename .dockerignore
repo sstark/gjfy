@@ -1,0 +1,12 @@
+# Keep build artifacts and local secrets out of the docker build context
+.git
+.idea
+/gjfy
+/auth.db
+*.crt
+*.key
+*.swp
+coverage.out
+cover.cov
+docker/auth.db
+docker/certs

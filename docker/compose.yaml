@@ -1,0 +1,30 @@
+# gjfy behind an nginx reverse proxy that provides https. See README.md.
+
+services:
+  gjfy:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: gjfy
+    command:
+      - server
+      - --urlbase
+      - ${GJFY_URLBASE:-https://localhost}
+      - --admin-socket
+      - /run/gjfy/admin.sock
+    volumes:
+      - ./auth.db:/etc/gjfy/auth.db:ro
+    # not published: only reachable through nginx
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/gjfy.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - gjfy
+    restart: unless-stopped

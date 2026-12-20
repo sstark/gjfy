@@ -96,6 +96,9 @@ Create a directory, e. g. `/usr/local/gjfy`. Then copy the following files to it
 For integration into the various system management environments like upstart or
 systemd, check the init/ subdirectory for examples.
 
+For docker, check the docker/ subdirectory. It contains an alpine based image
+and an example running gjfy behind an nginx reverse proxy.
+
 <sup>1</sup>If you installed a version <=1.2 using `go get`, the binary will be
 located at `$GOPATH/bin/gjfy`, while the rest of the files will be under
 `$GOPATH/src/github.com/sstark/gjfy`
@@ -137,7 +140,8 @@ A minimal nginx configuration could look like this:
     }
 
 The `X-Real-IP` (or `X-Forwarded-For`) header lets gjfy log the address of
-the client instead of the proxy.
+the client instead of the proxy. A complete example using docker compose is in
+the docker/ subdirectory.
 
 Use `gjfy server --help` for help.
 
