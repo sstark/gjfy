@@ -177,3 +177,56 @@ func (st *SecretStore) expire(now time.Time) {
 		}
 	}
 }
+
+// DumpVersion is the version of the Dump format.
+const DumpVersion = 1
+
+// Dump is the serialized form of all secrets in a store, used to move
+// secrets from one gjfy process to another.
+type Dump struct {
+	Version int                   `json:"version"`
+	Secrets map[string]StoreEntry `json:"secrets"`
+}
+
+// Export returns a copy of all entries in the store.
+func (st *SecretStore) Export() Dump {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	secrets := make(map[string]StoreEntry, len(st.entries))
+	for id, e := range st.entries {
+		secrets[id] = e
+	}
+	return Dump{DumpVersion, secrets}
+}
+
+// importable reports whether an exported entry may be added to the store.
+// Entries must not get a longer lifetime or more clicks than they had.
+func importable(id string, e StoreEntry, now time.Time) bool {
+	return id != "" &&
+		e.MaxClicks > 0 &&
+		e.Clicks >= 0 && e.Clicks < e.MaxClicks &&
+		e.ValidFor > 0 &&
+		!e.DateAdded.IsZero() && !e.DateAdded.After(now) &&
+		!now.After(e.DateAdded.Add(expFactor(e.ValidFor)))
+}
+
+// Import adds the entries of an exported dump to the store, keeping their
+// ids, click counts and creation dates. Entries that are expired, used up,
+// otherwise invalid or whose id already exists are skipped.
+func (st *SecretStore) Import(d Dump) (added, skipped int, err error) {
+	if d.Version != DumpVersion {
+		return 0, 0, fmt.Errorf("unsupported dump version %d", d.Version)
+	}
+	now := time.Now()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for id, e := range d.Secrets {
+		if _, exists := st.entries[id]; exists || !importable(id, e, now) {
+			skipped++
+			continue
+		}
+		st.entries[id] = e
+		added++
+	}
+	return added, skipped, nil
+}

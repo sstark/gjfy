@@ -113,19 +113,17 @@ func TestStore_Click(t *testing.T) {
 
 func TestStore_Expiry(t *testing.T) {
 	store := New()
-	store.NewEntry("secret", 1, 150, "auth", "testid")
-	_, ok := store.GetEntry("testid")
-	if !ok {
-		t.Errorf("new entry not found under %v", "testid")
+	store.NewEntry("secret", 1, 1, "auth", "fresh")
+	store.mu.Lock()
+	store.entries["old"] = StoreEntry{"secret", 1, 0, time.Now().Add(-25 * time.Hour), 1, "auth"}
+	store.mu.Unlock()
+	go store.Expiry(time.Millisecond * 10)
+	time.Sleep(time.Millisecond * 50)
+	if _, ok := store.GetEntry("old"); ok {
+		t.Errorf("entry found under %v, but it should be expired", "old")
 	}
-	expFactor = func(v int) time.Duration {
-		return time.Millisecond * time.Duration(v)
-	}
-	go store.Expiry(time.Millisecond * 200)
-	time.Sleep(time.Millisecond * 300)
-	_, ok = store.GetEntry("testid")
-	if ok {
-		t.Errorf("new entry found under %v, but it should be expired", "testid")
+	if _, ok := store.GetEntry("fresh"); !ok {
+		t.Errorf("entry %v expired too early", "fresh")
 	}
 }
 
@@ -191,4 +189,91 @@ func TestStore_ConcurrentAccess(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestStore_ExportImport(t *testing.T) {
+	src := New()
+	src.NewEntry("secret1", 3, 2, "a@example.org", "id1")
+	src.NewEntry("secret2", 1, 5, "b@example.org", "id2")
+	req := httptest.NewRequest("GET", "/id1", nil)
+	src.Click("id1", req, false)
+
+	dump := src.Export()
+	if dump.Version != DumpVersion || len(dump.Secrets) != 2 {
+		t.Fatalf("unexpected dump: %v", dump)
+	}
+	dst := New()
+	added, skipped, err := dst.Import(dump)
+	if err != nil || added != 2 || skipped != 0 {
+		t.Fatalf("got added=%d skipped=%d err=%v, wanted 2, 0, nil", added, skipped, err)
+	}
+	if !reflect.DeepEqual(src.Export(), dst.Export()) {
+		t.Errorf("imported store differs:\n%v\n%v", src.Export(), dst.Export())
+	}
+	// clicks and creation date must survive, so the secret keeps its limits
+	if e, _ := dst.GetEntry("id1"); e.Clicks != 1 {
+		t.Errorf("imported entry has %d clicks, wanted 1", e.Clicks)
+	}
+}
+
+func TestStore_ExportIsCopy(t *testing.T) {
+	st := New()
+	st.NewEntry("secret", 1, 1, "auth", "id")
+	dump := st.Export()
+	dump.Secrets["id"] = StoreEntry{Secret: "changed"}
+	delete(dump.Secrets, "id")
+	if e, ok := st.GetEntry("id"); !ok || e.Secret != "secret" {
+		t.Errorf("changing the export changed the store")
+	}
+}
+
+func TestStore_ImportSkips(t *testing.T) {
+	now := time.Now()
+	valid := StoreEntry{"s", 2, 0, now.Add(-time.Hour), 1, "auth"}
+	with := func(f func(*StoreEntry)) StoreEntry {
+		e := valid
+		f(&e)
+		return e
+	}
+	tests := map[string]struct {
+		id    string
+		entry StoreEntry
+	}{
+		"expired":         {"a", with(func(e *StoreEntry) { e.DateAdded = now.Add(-48 * time.Hour) })},
+		"used up":         {"b", with(func(e *StoreEntry) { e.Clicks = 2 })},
+		"negative clicks": {"c", with(func(e *StoreEntry) { e.Clicks = -1 })},
+		"no max clicks":   {"d", with(func(e *StoreEntry) { e.MaxClicks = 0 })},
+		"no validity":     {"e", with(func(e *StoreEntry) { e.ValidFor = 0 })},
+		"date in future":  {"f", with(func(e *StoreEntry) { e.DateAdded = now.Add(time.Hour) })},
+		"date missing":    {"g", with(func(e *StoreEntry) { e.DateAdded = time.Time{} })},
+		"empty id":        {"", valid},
+		"existing id":     {"existing", valid},
+	}
+	for label, test := range tests {
+		t.Run(label, func(t *testing.T) {
+			st := New()
+			st.NewEntry("original", 1, 1, "auth", "existing")
+			added, skipped, err := st.Import(Dump{DumpVersion, map[string]StoreEntry{test.id: test.entry}})
+			if err != nil || added != 0 || skipped != 1 {
+				t.Errorf("got added=%d skipped=%d err=%v, wanted 0, 1, nil", added, skipped, err)
+			}
+			if e, _ := st.GetEntry("existing"); e.Secret != "original" {
+				t.Errorf("existing entry was overwritten")
+			}
+		})
+	}
+	t.Run("valid", func(t *testing.T) {
+		st := New()
+		added, skipped, err := st.Import(Dump{DumpVersion, map[string]StoreEntry{"v": valid}})
+		if err != nil || added != 1 || skipped != 0 {
+			t.Errorf("got added=%d skipped=%d err=%v, wanted 1, 0, nil", added, skipped, err)
+		}
+	})
+}
+
+func TestStore_ImportWrongVersion(t *testing.T) {
+	st := New()
+	if _, _, err := st.Import(Dump{Version: 99}); err == nil {
+		t.Errorf("import of unknown dump version succeeded")
+	}
 }
