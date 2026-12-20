@@ -155,6 +155,17 @@ Imported secrets keep their click counts and their original expiry date.
 Expired or used up secrets, and secrets that already exist on the server,
 are skipped. Exporting does not count as a click and sends no notification.
 
+> [!WARNING]
+> An export is a snapshot. A server only knows which secrets were used up
+> while it was running, or from the exports it imported. If you import an
+> older export into a freshly started server, secrets that were used up since
+> that export was taken become available again, with the clicks they had
+> left at that time.
+>
+> This is what you want when restoring a backup, but it also means that a
+> one time link can work again after it was used. So always import the most
+> recent export, and do not keep exports around longer than needed.
+
 ### Subcommand `completion`
 
 Use the completion subcommand to generate completion code for one if these shells: bash, fish, powershell, zsh.

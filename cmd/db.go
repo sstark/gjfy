@@ -42,7 +42,11 @@ for example:
 
     data=$(gjfy db export --admin-socket /run/gjfy/admin.sock)
     systemctl restart gjfy
-    printf '%s' "$data" | gjfy db import --admin-socket /run/gjfy/admin.sock`,
+    printf '%s' "$data" | gjfy db import --admin-socket /run/gjfy/admin.sock
+
+An export is a snapshot: importing an older export into a fresh server makes
+secrets that were used up since then available again. Always import the most
+recent export.`,
 }
 
 var dbExportCmd = &cobra.Command{
