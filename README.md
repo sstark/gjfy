@@ -128,6 +128,33 @@ key file called `gjfy.key`.
 
 Use `gjfy server --help` for help.
 
+### Subcommand `db`
+
+Secrets only live in the memory of the server process, so they are lost when
+gjfy is restarted. To keep them, move them to the new process with `gjfy db
+export` and `gjfy db import`.
+
+These commands talk to the running server through an admin socket, which is
+off by default. Enable it by giving the server a path for it:
+
+    gjfy server --admin-socket /run/gjfy/admin.sock
+
+The socket is created so that only the user gjfy runs as can use it, so run
+the db commands as that user (or as root). It is never reachable over the
+network. With systemd, `RuntimeDirectory=gjfy` in the unit provides a
+directory like `/run/gjfy` for it.
+
+The export contains all secrets in plain text, so better not write it to
+disk. For example, keep it in a shell variable while restarting:
+
+    data=$(gjfy db export --admin-socket /run/gjfy/admin.sock)
+    systemctl restart gjfy
+    printf '%s' "$data" | gjfy db import --admin-socket /run/gjfy/admin.sock
+
+Imported secrets keep their click counts and their original expiry date.
+Expired or used up secrets, and secrets that already exist on the server,
+are skipped. Exporting does not count as a click and sends no notification.
+
 ### Subcommand `completion`
 
 Use the completion subcommand to generate completion code for one if these shells: bash, fish, powershell, zsh.

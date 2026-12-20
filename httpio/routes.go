@@ -11,4 +11,8 @@ var (
 	LogoSmall   = "/gjfy-logo-small.png"
 	Css         = "/custom.css"
 	Logo        = "/logo.png"
+
+	// Only served on the admin socket
+	AdminExport = "/export"
+	AdminImport = "/import"
 )

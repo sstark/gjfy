@@ -40,6 +40,7 @@ var (
 	fTLS            bool
 	fNotify         bool
 	fAllowAnonymous bool
+	fAdminSocket    string
 	scheme          = "http://"
 	userMessageView string
 )
@@ -93,6 +94,7 @@ func init() {
 	serverCmd.Flags().BoolVarP(&fTLS, "tls", "s", TLSDefault, "Use TLS connection")
 	serverCmd.Flags().BoolVarP(&fNotify, "notify", "n", notifyDefault, "Send email notification when one time link is used")
 	serverCmd.Flags().BoolVarP(&fAllowAnonymous, "allow-anonymous", "a", allowAnonymousDefault, "Allow secrets by anonymous users")
+	serverCmd.Flags().StringVar(&fAdminSocket, "admin-socket", "", "Create admin socket for 'gjfy db' at this path (default off)")
 }
 
 var serverCmd = &cobra.Command{
@@ -108,6 +110,9 @@ into the server subcommand)`,
 		log.Printf("gjfy version %s\n", Version)
 
 		memstore := store.New()
+		if fAdminSocket != "" {
+			serveAdminSocket(fAdminSocket, memstore)
+		}
 		go memstore.Expiry(time.Minute * expiryCheck)
 
 		auth, css, logo, userMessageView, updated = updateFiles()
@@ -164,4 +169,18 @@ into the server subcommand)`,
 			log.Fatal(http.ListenAndServe(fListen, Log(http.DefaultServeMux)))
 		}
 	},
+}
+
+// serveAdminSocket serves the admin handlers on a unix socket. They are
+// never registered on the network listener.
+func serveAdminSocket(path string, memstore *store.SecretStore) {
+	l, err := listenAdminSocket(path)
+	if err != nil {
+		log.Fatalf("unable to create admin socket: %s", err)
+	}
+	srv := &http.Server{Handler: httpio.AdminMux(memstore), ReadHeaderTimeout: 10 * time.Second}
+	log.Println("admin socket listening on", path)
+	go func() {
+		log.Fatal(srv.Serve(l))
+	}()
 }
