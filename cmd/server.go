@@ -108,7 +108,6 @@ into the server subcommand)`,
 		log.Printf("gjfy version %s\n", Version)
 
 		memstore := make(store.SecretStore)
-		memstore.NewEntry("secret", 100, 0, "test@example.org", "test")
 		go memstore.Expiry(time.Minute * expiryCheck)
 
 		auth, css, logo, userMessageView, updated = updateFiles()
