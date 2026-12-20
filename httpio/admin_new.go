@@ -1,13 +1,11 @@
 package httpio
 
 import (
-	"errors"
 	"io"
 	"log"
 	"net/http"
-	"net/mail"
-	"strings"
 
+	"github.com/sstark/gjfy/misc"
 	"github.com/sstark/gjfy/store"
 )
 
@@ -25,13 +23,7 @@ func (a AdminNewRequest) validate() error {
 	if a.Email == "" {
 		return nil
 	}
-	// The address is passed to the mail command, so only accept a plain
-	// address that can not be mistaken for an option.
-	addr, err := mail.ParseAddress(a.Email)
-	if err != nil || addr.Address != a.Email || strings.HasPrefix(a.Email, "-") {
-		return errors.New("email must be a plain email address")
-	}
-	return nil
+	return misc.CheckEmail(a.Email)
 }
 
 // HandleAdminNew creates a secret without an auth token. Access to the

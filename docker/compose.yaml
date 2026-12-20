@@ -12,7 +12,9 @@ services:
       - ${GJFY_URLBASE:-https://localhost}
       - --enable-admin-socket
     volumes:
-      - ${GJFY_AUTH_DB:-./auth.db}:/etc/gjfy/auth.db:ro
+      # writable for 'docker compose exec --user root gjfy gjfy token ...',
+      # gjfy itself runs as uid 100 and can not change it
+      - ${GJFY_AUTH_DB:-./auth.db}:/etc/gjfy/auth.db
     # not published: only reachable through nginx
     restart: unless-stopped
 

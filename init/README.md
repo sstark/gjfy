@@ -27,3 +27,8 @@ e. g. to keep the secrets over a restart:
     data=$(sudo -u gjfy /usr/local/gjfy/gjfy db export)
     systemctl restart gjfy
     printf '%s' "$data" | sudo -u gjfy /usr/local/gjfy/gjfy db import
+
+To manage users, run `gjfy token` as a user that may write auth.db. The server
+picks up the changes by itself:
+
+    sudo /usr/local/gjfy/gjfy token add --auth-db /usr/local/gjfy/auth.db alice@example.org

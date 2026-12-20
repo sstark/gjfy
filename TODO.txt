@@ -6,7 +6,7 @@
 - Use spf13/cobra for command line flags. ✅
 - Single binary with multiple functionality:
     * `gjfy server` the current "classic" mode. ✅
-    * `gjfy token <add|delete>` manage user tokens.
+    * `gjfy token <add|delete>` manage user tokens. ✅
     * `gjfy secret <add>` add secrets. Replaces the shell script. ✅
     * `gjfy db <export|import>` dumps or imports the current secret db from memory. ✅
         + Idea is to be able to restart gjfy without losing secrets.

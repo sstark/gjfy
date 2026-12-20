@@ -90,6 +90,14 @@ status=$(curl -sk -o /dev/null -w '%{http_code}' -d '{"auth_token":"smoketoken",
 [[ $status == 401 ]] || fail "removed token after changing auth.db: $status"
 ok "changes to auth.db take effect without a signal"
 
+token=$(compose exec -T --user root gjfy gjfy token add exec@example.org)
+status=$(curl -sk -o /dev/null -w '%{http_code}' -d '{"auth_token":"'"$token"'","secret":"s"}' "$https/api/v1/new")
+[[ $status == 201 ]] || fail "token added with gjfy token add: $status"
+users=$(compose exec -T gjfy gjfy token list | tr '\n' ' ')
+[[ $users == "smoke@example.org exec@example.org " ]] || fail "gjfy token list: $users"
+compose exec -T gjfy gjfy token add other@example.org >/dev/null 2>&1 && fail "gjfy itself can change auth.db"
+ok "gjfy token add in the container, as root only"
+
 link=$(printf 'socketsecret' | compose exec -T gjfy gjfy secret add --max-clicks 2)
 [[ $link == "$https/g?id="* ]] || fail "secret add through the admin socket: $link"
 [[ $(get "$link") == "200 socketsecret" ]] || fail "first click on socket secret"

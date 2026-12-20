@@ -17,10 +17,21 @@ gjfy runs as the unprivileged user `gjfy` (uid 100). It reads `auth.db` from
 readable by uid 100:
 
     docker run -d --name gjfy -p 127.0.0.1:9154:9154 \
-        -v "$PWD/auth.db:/etc/gjfy/auth.db:ro" gjfy
+        -v "$PWD/auth.db:/etc/gjfy/auth.db" gjfy
 
 Create `auth.db` before starting the container. If the file does not exist,
-docker creates an empty directory in its place, owned by root.
+docker creates an empty directory in its place, owned by root. An empty list
+`[]` will do, users can be added later.
+
+The mount is writable, so users can be managed with `gjfy token` in the
+container, as root. gjfy itself runs as uid 100 and can not change the file.
+The running server picks up the changes by itself:
+
+    docker exec --user root gjfy gjfy token add alice@example.org
+
+If you mount `auth.db` read-only, change it on the host instead, in place:
+editors that save by renaming a new file over the old one are not seen by
+the container.
 
 By default the container starts `gjfy server --enable-admin-socket`, with
 the admin socket at its default path `/run/gjfy/admin.sock`. To pass other
@@ -38,7 +49,8 @@ gjfy has no TLS support of its own. `compose.yaml` runs it behind nginx,
 which provides https and redirects http to https. gjfy itself is not
 published, it is only reachable through nginx.
 
-1. Create `auth.db` with your own tokens, see the main README. Do not use the
+1. Create `auth.db`, e. g. as an empty list `echo '[]' > auth.db`, and add
+   users with `gjfy token add` once the stack runs (see below). Do not use the
    example tokens from the repository.
 
 2. Put the certificate and its key into `certs/fullchain.pem` and
@@ -62,6 +74,10 @@ environment variables `GJFY_HTTP_PORT`, `GJFY_HTTPS_PORT`, `GJFY_AUTH_DB` and
 
 The nginx configuration is in `nginx/gjfy.conf`. It passes the client
 address in `X-Real-IP`, so gjfy logs it instead of the address of the proxy.
+
+Users are managed the same way:
+
+    docker compose exec --user root gjfy gjfy token add alice@example.org
 
 Secrets can be added on the docker host through the admin socket, which
 needs no auth token:

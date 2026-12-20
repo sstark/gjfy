@@ -217,6 +217,24 @@ are skipped. Exporting does not count as a click and sends no notification.
 > one time link can work again after it was used. So always import the most
 > recent export, and do not keep exports around longer than needed.
 
+### Subcommand `token`
+
+`gjfy token` manages the users in `auth.db` (see Authentication below):
+
+    gjfy token add alice@example.org      # prints the new token
+    gjfy token reset alice@example.org    # replaces the token, prints the new one
+    gjfy token delete alice@example.org
+    gjfy token list                       # shows the users, not their tokens
+
+A running gjfy server picks up the changes by itself. Without `--auth-db
+<path>`, the file is looked up like `gjfy server` does: in the current
+directory, then in `/etc/gjfy`. So run the commands from the working directory
+of the server, or give the path. `--auth-db` with a file that does not exist
+yet creates it for `token add`.
+
+The file is changed in place, so it keeps its owner and permissions. Run the
+commands as a user that may write it.
+
 ### Subcommand `completion`
 
 Use the completion subcommand to generate completion code for one if these shells: bash, fish, powershell, zsh.
@@ -267,8 +285,9 @@ This authentication model has some downsides and should probably be replaced by
 something better. For now just keep in mind that every user in auth.db needs to
 have an individual auth_token, because it is used to identify the "user".
 
-To add an account to `auth.db`, simply edit it using your favorite editor and
-add a section to the json list that is contained in it, like this:
+To add an account to `auth.db`, use `gjfy token add` (see above), or edit it
+using your favorite editor and add a section to the json list that is
+contained in it, like this:
 
     {
         "token": "thesecretauthtoken",
