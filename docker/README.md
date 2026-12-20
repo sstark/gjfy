@@ -56,6 +56,10 @@ published, it is only reachable through nginx.
 
    Without `GJFY_URLBASE`, links point to `https://localhost`.
 
+The ports and the paths of `auth.db` and `certs` can be changed with the
+environment variables `GJFY_HTTP_PORT`, `GJFY_HTTPS_PORT`, `GJFY_AUTH_DB` and
+`GJFY_CERTS`.
+
 The nginx configuration is in `nginx/gjfy.conf`. It passes the client
 address in `X-Real-IP`, so gjfy logs it instead of the address of the proxy.
 
@@ -69,3 +73,13 @@ To keep the secrets when recreating the gjfy container:
     data=$(docker compose exec -T gjfy gjfy db export)
     docker compose up -d --force-recreate gjfy
     printf '%s' "$data" | docker compose exec -T gjfy gjfy db import
+
+Testing
+-------
+
+`smoke-test.sh` builds the image, starts the nginx example with a throwaway
+`auth.db` and self-signed certificate, and checks it from the outside. It
+leaves your own `auth.db` and `certs` alone. CI runs it on every push. To run
+it locally on other ports than 80 and 443:
+
+    GJFY_HTTP_PORT=18080 GJFY_HTTPS_PORT=18443 ./smoke-test.sh

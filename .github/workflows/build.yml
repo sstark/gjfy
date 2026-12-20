@@ -26,3 +26,11 @@ jobs:
 
     - name: Test
       run: go test -v -race ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Test docker image and nginx example
+      run: docker/smoke-test.sh
