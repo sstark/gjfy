@@ -21,8 +21,9 @@ type ImportResult struct {
 
 // AdminMux returns the handlers for the admin socket. They must never be
 // served on a network listener: export hands out every secret.
-func AdminMux(memstore *store.SecretStore) *http.ServeMux {
+func AdminMux(memstore *store.SecretStore, urlbase string) *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.Handle(AdminNew, HandleAdminNew(memstore, urlbase))
 	mux.Handle(AdminExport, HandleAdminExport(memstore))
 	mux.Handle(AdminImport, HandleAdminImport(memstore))
 	return mux

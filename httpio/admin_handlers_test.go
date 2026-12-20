@@ -80,7 +80,7 @@ func TestHandleAdminErrors(t *testing.T) {
 }
 
 func TestAdminMux(t *testing.T) {
-	mux := AdminMux(store.New())
+	mux := AdminMux(store.New(), "http://localhost:9154")
 	for path, status := range map[string]int{AdminExport: http.StatusOK, ApiNew: http.StatusNotFound, "/": http.StatusNotFound} {
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))

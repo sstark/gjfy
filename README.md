@@ -66,7 +66,7 @@ Features
   - No database needed
   - No persistence
   - No javascript
-  - Simple json API (demo client included)
+  - Simple json API and command line client
   - Simple html user interface
   - The CSS styling, logo and user message can be customised
   - Simple token based authentication
@@ -127,6 +127,34 @@ you can turn on tls you must create a certificate file called `gjfy.crt` and a
 key file called `gjfy.key`.
 
 Use `gjfy server --help` for help.
+
+### Subcommand `secret`
+
+`gjfy secret add` adds a secret and prints its one time link. The secret is
+read from stdin, or asked for without echo if stdin is a terminal. It is never
+taken from the command line, where other users could see it in the process
+list.
+
+To add a secret to a gjfy server over the network, give its URL and an auth
+token from `auth.db`, either in the environment variable `GJFY_TOKEN` or in a
+file:
+
+    export GJFY_TOKEN=g4uhg3iu4h5i3u4
+    echo -n 'someSecret' | gjfy secret add --url https://gjfy.example.org --max-clicks 2
+    gjfy secret add --url https://gjfy.example.org --token-file ~/.gjfy-token
+
+`GJFY_URL` can be set instead of `--url`. gjfy warns if the URL is plain
+`http://` to another host, since the token and the secret would then cross the
+network unencrypted.
+
+On the server host, secrets can also be added through the admin socket (see
+the `db` subcommand below). This needs no auth token and no network
+connection, so it also works without TLS, and is handy for testing:
+
+    gjfy secret add --admin-socket /run/gjfy/admin.sock --valid-for 3
+
+Such secrets have no owner, so no click notification is sent, unless you give
+an address with `--email`.
 
 ### Subcommand `db`
 
@@ -232,8 +260,9 @@ the file. In the logfile you will be informed about success or failure.
 Usage
 -----
 
-Currently the only way to create new secrets is by using the json API. An
-example client (gjfy-post) is included. A basic request looks like this:
+New secrets can be created with `gjfy secret add` (see above), which uses the
+json API, or with any other client of the API. A basic request looks like
+this:
 
     {"auth_token":"g4uhg3iu4h5i3u4","secret":"someSecret"}
 
@@ -273,7 +302,8 @@ By default, email notification is not enabled.
 gjfy-post
 ---------
 
-gjfy-post is a demonstration client using bash, curl and jq.
+gjfy-post is a demonstration client using bash, curl and jq. It is replaced by
+`gjfy secret add` and will be removed in a future release.
 
     usage: ./gjfy-post <authtoken> <secret> [maxclicks]
 

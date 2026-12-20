@@ -111,7 +111,7 @@ into the server subcommand)`,
 
 		memstore := store.New()
 		if fAdminSocket != "" {
-			serveAdminSocket(fAdminSocket, memstore)
+			serveAdminSocket(fAdminSocket, memstore, getURLBase())
 		}
 		go memstore.Expiry(time.Minute * expiryCheck)
 
@@ -173,12 +173,12 @@ into the server subcommand)`,
 
 // serveAdminSocket serves the admin handlers on a unix socket. They are
 // never registered on the network listener.
-func serveAdminSocket(path string, memstore *store.SecretStore) {
+func serveAdminSocket(path string, memstore *store.SecretStore, urlbase string) {
 	l, err := listenAdminSocket(path)
 	if err != nil {
 		log.Fatalf("unable to create admin socket: %s", err)
 	}
-	srv := &http.Server{Handler: httpio.AdminMux(memstore), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: httpio.AdminMux(memstore, urlbase), ReadHeaderTimeout: 10 * time.Second}
 	log.Println("admin socket listening on", path)
 	go func() {
 		log.Fatal(srv.Serve(l))

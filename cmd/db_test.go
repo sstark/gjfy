@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/sstark/gjfy/httpio"
 	"github.com/sstark/gjfy/store"
 	"github.com/sstark/gjfy/tokendb"
@@ -26,7 +28,7 @@ func startAdmin(t *testing.T, st *store.SecretStore) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: httpio.AdminMux(st)}
+	srv := &http.Server{Handler: httpio.AdminMux(st, "http://localhost:9154")}
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
 	return path
@@ -138,11 +140,11 @@ type gjfyInstance struct {
 func startInstance(t *testing.T, auth *tokendb.TokenDB) gjfyInstance {
 	t.Helper()
 	memstore := store.New()
-	socket := filepath.Join(t.TempDir(), "admin.sock")
-	serveAdminSocket(socket, memstore)
 	mux := http.NewServeMux()
 	api := httptest.NewServer(mux)
 	t.Cleanup(api.Close)
+	socket := filepath.Join(t.TempDir(), "admin.sock")
+	serveAdminSocket(socket, memstore, api.URL)
 	mux.Handle(httpio.ApiNew, httpio.HandleApiNew(memstore, api.URL, auth))
 	mux.Handle(httpio.ApiGet, httpio.HandleApiGet(memstore, api.URL, false))
 	return gjfyInstance{api, socket}
@@ -160,6 +162,20 @@ func (g gjfyInstance) getSecret(t *testing.T, id string) (status int, entry stor
 	return resp.StatusCode, entry
 }
 
+// resetFlags sets all flags of cmd and its subcommands back to their
+// defaults, as cobra keeps values and "changed" state between runs.
+func resetFlags(cmd *cobra.Command) {
+	reset := func(f *pflag.Flag) {
+		f.Value.Set(f.DefValue)
+		f.Changed = false
+	}
+	cmd.Flags().VisitAll(reset)
+	cmd.PersistentFlags().VisitAll(reset)
+	for _, sub := range cmd.Commands() {
+		resetFlags(sub)
+	}
+}
+
 // runGjfy runs the gjfy command line with args and the given stdin.
 func runGjfy(in io.Reader, args ...string) (stdout, stderr string, err error) {
 	var out, errOut bytes.Buffer
@@ -168,10 +184,7 @@ func runGjfy(in io.Reader, args ...string) (stdout, stderr string, err error) {
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&errOut)
 	defer func() {
-		// cobra keeps flag values and their "changed" state between runs
-		f := dbCmd.PersistentFlags().Lookup("admin-socket")
-		f.Value.Set("")
-		f.Changed = false
+		resetFlags(rootCmd)
 		rootCmd.SetArgs(nil)
 		rootCmd.SetIn(nil)
 		rootCmd.SetOut(nil)

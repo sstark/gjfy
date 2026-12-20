@@ -322,3 +322,19 @@ func TestStore_UsedIdsExpire(t *testing.T) {
 		t.Errorf("expired used id was imported")
 	}
 }
+
+func TestStore_ClickNotify(t *testing.T) {
+	defer func(old func(string, string)) { notifyMail = old }(notifyMail)
+	var notified []string
+	notifyMail = func(to, msg string) { notified = append(notified, to) }
+	st := New()
+	st.NewEntry("secret", 5, 1, "owner@example.org", "owned")
+	st.NewEntry("secret", 5, 1, "", "ownerless")
+	req := httptest.NewRequest("GET", "/x", nil)
+	st.Click("owned", req, false)
+	st.Click("owned", req, true)
+	st.Click("ownerless", req, true)
+	if !reflect.DeepEqual(notified, []string{"owner@example.org"}) {
+		t.Errorf("got notifications to %q, wanted only one to the owner", notified)
+	}
+}

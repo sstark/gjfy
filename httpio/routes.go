@@ -15,4 +15,5 @@ var (
 	// Only served on the admin socket
 	AdminExport = "/export"
 	AdminImport = "/import"
+	AdminNew    = "/new"
 )

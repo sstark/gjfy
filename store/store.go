@@ -19,7 +19,8 @@ const (
 )
 
 var (
-	expFactor = realExpFactor
+	expFactor  = realExpFactor
+	notifyMail = misc.NotifyMail
 )
 
 // In-memory representation of a secret.
@@ -119,8 +120,8 @@ func (st *SecretStore) GetEntryInfoHidden(id, urlbase, urlget, urlapiget string)
 // Click looks up an entry and counts a click on it in one step, so that
 // concurrent requests can never retrieve a secret more often than allowed.
 // It returns the entry as it was before the click. The entry is deleted
-// when its maximum number of clicks is reached. If fNotify is set, a
-// notification is sent to the entry's owner.
+// when its maximum number of clicks is reached. If fNotify is set and the
+// entry has an owner, a notification is sent to the owner.
 func (st *SecretStore) Click(id string, r *http.Request, fNotify bool) (StoreEntry, bool) {
 	st.mu.Lock()
 	entry, ok := st.entries[id]
@@ -139,7 +140,7 @@ func (st *SecretStore) Click(id string, r *http.Request, fNotify bool) (StoreEnt
 		st.used[id] = expiryDate(entry)
 	}
 	st.mu.Unlock()
-	if fNotify {
+	if fNotify && entry.AuthToken != "" {
 		msg := fmt.Sprintf(`
 Id:          %s
 Clicked:     %d time(s)
@@ -150,7 +151,7 @@ User-Agent:  %s
 			id, clicked.Clicks, clicked.MaxClicks-clicked.Clicks,
 			r.RemoteAddr, misc.GetRealIP(r), r.Method, r.URL.Path, r.Proto,
 			r.Header.Get("User-Agent"))
-		misc.NotifyMail(entry.AuthToken, msg)
+		notifyMail(entry.AuthToken, msg)
 	}
 	return entry, true
 }
