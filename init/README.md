@@ -16,3 +16,14 @@ Installation for systemd
 
 Copy `init/systemd/gjfy.service` to `/etc/systemd/system`. Change as necessary.
 Run `systemctl enable gjfy` and `systemctl start gjfy`. To watch the logs run `journalctl -u gjfy`
+
+The example listens on localhost only, for a reverse proxy providing https in
+front of it (see the main README). Set `--urlbase` to the public URL.
+
+It also enables the admin socket at `/run/gjfy/admin.sock`, in the directory
+systemd creates because of `RuntimeDirectory=gjfy`. Use it as the gjfy user,
+e. g. to keep the secrets over a restart:
+
+    data=$(sudo -u gjfy /usr/local/gjfy/gjfy db export)
+    systemctl restart gjfy
+    printf '%s' "$data" | sudo -u gjfy /usr/local/gjfy/gjfy db import

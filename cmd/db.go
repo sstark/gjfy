@@ -19,13 +19,12 @@ const (
 	adminTimeout = time.Minute
 )
 
-var fDbAdminSocket string
+var fDbAdminSocketPath string
 
 func init() {
 	rootCmd.AddCommand(dbCmd)
 	dbCmd.AddCommand(dbExportCmd, dbImportCmd)
-	dbCmd.PersistentFlags().StringVar(&fDbAdminSocket, "admin-socket", "", "Admin socket of the running gjfy server")
-	dbCmd.MarkPersistentFlagRequired("admin-socket")
+	dbCmd.PersistentFlags().StringVar(&fDbAdminSocketPath, "admin-socket-path", defaultAdminSocketPath, "Admin socket of the running gjfy server")
 }
 
 var dbCmd = &cobra.Command{
@@ -35,14 +34,14 @@ var dbCmd = &cobra.Command{
 The db subcommands move secrets between gjfy server processes, so the
 server can be restarted without losing them. They talk to the server
 through its admin socket, which must be enabled with
-'gjfy server --admin-socket <path>'.
+'gjfy server --enable-admin-socket'.
 
 The export contains all secrets in plain text. Avoid writing it to disk,
 for example:
 
-    data=$(gjfy db export --admin-socket /run/gjfy/admin.sock)
+    data=$(gjfy db export)
     systemctl restart gjfy
-    printf '%s' "$data" | gjfy db import --admin-socket /run/gjfy/admin.sock
+    printf '%s' "$data" | gjfy db import
 
 An export is a snapshot: importing an older export into a fresh server makes
 secrets that were used up since then available again. Always import the most
@@ -57,7 +56,7 @@ var dbExportCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return dbExport(fDbAdminSocket, cmd.OutOrStdout())
+		return dbExport(fDbAdminSocketPath, cmd.OutOrStdout())
 	},
 }
 
@@ -68,7 +67,7 @@ var dbImportCmd = &cobra.Command{
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return dbImport(fDbAdminSocket, cmd.InOrStdin(), cmd.ErrOrStderr())
+		return dbImport(fDbAdminSocketPath, cmd.InOrStdin(), cmd.ErrOrStderr())
 	},
 }
 
@@ -98,7 +97,7 @@ func responseError(resp *http.Response) error {
 func dbExport(socket string, out io.Writer) error {
 	resp, err := adminClient(socket).Get(adminURL + httpio.AdminExport)
 	if err != nil {
-		return err
+		return adminSocketError(socket, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -111,7 +110,7 @@ func dbExport(socket string, out io.Writer) error {
 func dbImport(socket string, in io.Reader, out io.Writer) error {
 	resp, err := adminClient(socket).Post(adminURL+httpio.AdminImport, "application/json", in)
 	if err != nil {
-		return err
+		return adminSocketError(socket, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

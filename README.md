@@ -164,11 +164,12 @@ file:
 `http://` to another host, since the token and the secret would then cross the
 network unencrypted.
 
-On the server host, secrets can also be added through the admin socket (see
-the `db` subcommand below). This needs no auth token and no network
-connection, so it also works without TLS, and is handy for testing:
+Without `--url` or `GJFY_URL`, the secret is added through the admin socket
+of the gjfy server on the same host (see the `db` subcommand below). This
+needs no auth token and no network connection, so it also works without TLS,
+and is handy for testing:
 
-    gjfy secret add --admin-socket /run/gjfy/admin.sock --valid-for 3
+    gjfy secret add --valid-for 3
 
 Such secrets have no owner, so no click notification is sent, unless you give
 an address with `--email`.
@@ -180,21 +181,26 @@ gjfy is restarted. To keep them, move them to the new process with `gjfy db
 export` and `gjfy db import`.
 
 These commands talk to the running server through an admin socket, which is
-off by default. Enable it by giving the server a path for it:
+off by default. Enable it with:
 
-    gjfy server --admin-socket /run/gjfy/admin.sock
+    gjfy server --enable-admin-socket
+
+The socket is created at `/run/gjfy/admin.sock`, which the `db` and `secret`
+subcommands use by default. To put it somewhere else, give the server and the
+subcommands `--admin-socket-path <path>`. The directory must exist and be
+writable by the user gjfy runs as. With systemd, `RuntimeDirectory=gjfy` in the
+unit provides `/run/gjfy`.
 
 The socket is created so that only the user gjfy runs as can use it, so run
-the db commands as that user (or as root). It is never reachable over the
-network. With systemd, `RuntimeDirectory=gjfy` in the unit provides a
-directory like `/run/gjfy` for it.
+the db and secret commands as that user (or as root). It is never reachable
+over the network.
 
 The export contains all secrets in plain text, so better not write it to
 disk. For example, keep it in a shell variable while restarting:
 
-    data=$(gjfy db export --admin-socket /run/gjfy/admin.sock)
+    data=$(gjfy db export)
     systemctl restart gjfy
-    printf '%s' "$data" | gjfy db import --admin-socket /run/gjfy/admin.sock
+    printf '%s' "$data" | gjfy db import
 
 Imported secrets keep their click counts and their original expiry date.
 Expired or used up secrets, and secrets that already exist on the server,

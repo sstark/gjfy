@@ -7,7 +7,7 @@ import (
 
 func TestLongFlagNames(t *testing.T) {
 	names := longFlagNames(rootCmd)
-	for _, n := range []string{"listen", "urlbase", "notify", "allow-anonymous", "admin-socket", "help"} {
+	for _, n := range []string{"listen", "urlbase", "notify", "allow-anonymous", "enable-admin-socket", "admin-socket-path", "help"} {
 		if !names[n] {
 			t.Errorf("long flag %q not found", n)
 		}

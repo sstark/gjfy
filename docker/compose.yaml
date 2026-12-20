@@ -10,8 +10,7 @@ services:
       - server
       - --urlbase
       - ${GJFY_URLBASE:-https://localhost}
-      - --admin-socket
-      - /run/gjfy/admin.sock
+      - --enable-admin-socket
     volumes:
       - ./auth.db:/etc/gjfy/auth.db:ro
     # not published: only reachable through nginx

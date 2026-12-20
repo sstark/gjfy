@@ -22,10 +22,11 @@ readable by uid 100:
 Create `auth.db` before starting the container. If the file does not exist,
 docker creates an empty directory in its place, owned by root.
 
-By default the container starts `gjfy server --admin-socket
-/run/gjfy/admin.sock`. To pass other options, give the whole command:
+By default the container starts `gjfy server --enable-admin-socket`, with
+the admin socket at its default path `/run/gjfy/admin.sock`. To pass other
+options, give the whole command:
 
-    docker run -d -p 127.0.0.1:9154:9154 gjfy server --urlbase https://gjfy.example.org
+    docker run -d -p 127.0.0.1:9154:9154 gjfy server --enable-admin-socket --urlbase https://gjfy.example.org
 
 Email notifications (`--notify`) do not work with this image, as it contains
 no `mail` command.
@@ -61,10 +62,10 @@ address in `X-Real-IP`, so gjfy logs it instead of the address of the proxy.
 Secrets can be added on the docker host through the admin socket, which
 needs no auth token:
 
-    echo -n 'someSecret' | docker compose exec -T gjfy gjfy secret add --admin-socket /run/gjfy/admin.sock
+    echo -n 'someSecret' | docker compose exec -T gjfy gjfy secret add
 
 To keep the secrets when recreating the gjfy container:
 
-    data=$(docker compose exec -T gjfy gjfy db export --admin-socket /run/gjfy/admin.sock)
+    data=$(docker compose exec -T gjfy gjfy db export)
     docker compose up -d --force-recreate gjfy
-    printf '%s' "$data" | docker compose exec -T gjfy gjfy db import --admin-socket /run/gjfy/admin.sock
+    printf '%s' "$data" | docker compose exec -T gjfy gjfy db import

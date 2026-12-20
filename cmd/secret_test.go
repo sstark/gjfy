@@ -26,7 +26,7 @@ func linkID(t *testing.T, link string) string {
 func TestSecretAddAdminSocket(t *testing.T) {
 	g := startInstance(t, &testAuth)
 	out, _, err := runGjfy(strings.NewReader("hunter2\n"),
-		"secret", "add", "--admin-socket", g.socket, "--max-clicks", "2", "--valid-for", "3")
+		"secret", "add", "--admin-socket-path", g.socket, "--max-clicks", "2", "--valid-for", "3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,14 +47,14 @@ func TestSecretAddAdminSocket(t *testing.T) {
 
 func TestSecretAddAdminSocketEmail(t *testing.T) {
 	g := startInstance(t, &testAuth)
-	out, _, err := runGjfy(strings.NewReader("hunter2"), "secret", "add", "--admin-socket", g.socket, "--email", "a@example.org")
+	out, _, err := runGjfy(strings.NewReader("hunter2"), "secret", "add", "--admin-socket-path", g.socket, "--email", "a@example.org")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, e := g.getSecret(t, linkID(t, out)); e.AuthToken != "a@example.org" {
 		t.Errorf("got owner %q, wanted a@example.org", e.AuthToken)
 	}
-	_, _, err = runGjfy(strings.NewReader("hunter2"), "secret", "add", "--admin-socket", g.socket, "--email", "-oX")
+	_, _, err = runGjfy(strings.NewReader("hunter2"), "secret", "add", "--admin-socket-path", g.socket, "--email", "-oX")
 	if err == nil || err.Error() != "server: email must be a plain email address" {
 		t.Errorf("got %v, wanted invalid email error", err)
 	}
@@ -102,14 +102,13 @@ func TestSecretAddErrors(t *testing.T) {
 		args         []string
 		err          string
 	}{
-		"no target":         {"footoken", "s", nil, "one of --url or --admin-socket is required"},
-		"both targets":      {"footoken", "s", []string{"--url", g.api.URL, "--admin-socket", g.socket}, "use either --url or --admin-socket, not both"},
-		"email with url":    {"footoken", "s", []string{"--url", g.api.URL, "--email", "a@example.org"}, "--email only works with --admin-socket, with --url the email comes from auth.db"},
+		"both targets":      {"footoken", "s", []string{"--url", g.api.URL, "--admin-socket-path", g.socket}, "use either --url or --admin-socket-path, not both"},
+		"email with url":    {"footoken", "s", []string{"--url", g.api.URL, "--email", "a@example.org"}, "--email only works with the admin socket, with --url the email comes from auth.db"},
 		"no token":          {"", "s", []string{"--url", g.api.URL}, "no auth token, use --token-file or set GJFY_TOKEN"},
 		"wrong token":       {"wrong", "s", []string{"--url", g.api.URL}, "server: unauthorized"},
 		"empty secret":      {"footoken", "\n", []string{"--url", g.api.URL}, "the secret is empty"},
-		"valid_for too big": {"footoken", "s", []string{"--admin-socket", g.socket, "--valid-for", "400"}, "server: valid_for must be between 1 and 365 days"},
-		"secret as arg":     {"footoken", "s", []string{"--admin-socket", g.socket, "hunter2"}, `unknown command "hunter2" for "gjfy secret add"`},
+		"valid_for too big": {"footoken", "s", []string{"--admin-socket-path", g.socket, "--valid-for", "400"}, "server: valid_for must be between 1 and 365 days"},
+		"secret as arg":     {"footoken", "s", []string{"--admin-socket-path", g.socket, "hunter2"}, `unknown command "hunter2" for "gjfy secret add"`},
 	}
 	for label, test := range tests {
 		t.Run(label, func(t *testing.T) {

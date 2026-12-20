@@ -6,7 +6,9 @@ Type=simple
 User=gjfy
 Group=nogroup
 WorkingDirectory=/usr/local/gjfy
-ExecStart=/usr/local/gjfy/gjfy server --listen :9154 --urlbase http://gjfy.example.org:9154
+# Creates /run/gjfy, owned by the gjfy user, for the admin socket
+RuntimeDirectory=gjfy
+ExecStart=/usr/local/gjfy/gjfy server --listen 127.0.0.1:9154 --urlbase https://gjfy.example.org --enable-admin-socket
 
 [Install]
 WantedBy=multi-user.target

@@ -130,8 +130,8 @@ func TestDbErrors(t *testing.T) {
 	}
 }
 
-// gjfyInstance is a server as "gjfy server --admin-socket" sets it up: one
-// store behind both the public API and the admin socket.
+// gjfyInstance is a server as "gjfy server --enable-admin-socket" sets it
+// up: one store behind both the public API and the admin socket.
 type gjfyInstance struct {
 	api    *httptest.Server
 	socket string
@@ -197,9 +197,6 @@ func runGjfy(in io.Reader, args ...string) (stdout, stderr string, err error) {
 // TestDbEndToEnd moves a partly used secret from one server to another with
 // the gjfy db subcommands, as done when restarting gjfy.
 func TestDbEndToEnd(t *testing.T) {
-	if _, _, err := runGjfy(nil, "db", "export"); err == nil || !strings.Contains(err.Error(), "admin-socket") {
-		t.Errorf("db export without --admin-socket: got %v, wanted required flag error", err)
-	}
 
 	auth := tokendb.MakeTokenDB([]byte(`[{"token": "footoken", "email": "test@example.org"}]`))
 	old := startInstance(t, &auth)
@@ -219,13 +216,13 @@ func TestDbEndToEnd(t *testing.T) {
 		t.Fatalf("first click on old server: got %v, %v", status, e)
 	}
 
-	dump, _, err := runGjfy(nil, "db", "export", "--admin-socket", old.socket)
+	dump, _, err := runGjfy(nil, "db", "export", "--admin-socket-path", old.socket)
 	if err != nil {
 		t.Fatalf("db export: %v", err)
 	}
 
 	restarted := startInstance(t, &auth)
-	_, stderr, err := runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket", restarted.socket)
+	_, stderr, err := runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket-path", restarted.socket)
 	if err != nil {
 		t.Fatalf("db import: %v", err)
 	}
@@ -243,7 +240,7 @@ func TestDbEndToEnd(t *testing.T) {
 	}
 
 	// importing the same dump again must not bring the used up secret back
-	_, stderr, err = runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket", restarted.socket)
+	_, stderr, err = runGjfy(strings.NewReader(dump), "db", "import", "--admin-socket-path", restarted.socket)
 	if err != nil || stderr != "imported 0 secrets, skipped 1\n" {
 		t.Errorf("second db import: got %q, %v", stderr, err)
 	}

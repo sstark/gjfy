@@ -21,4 +21,4 @@ COPY --from=build /gjfy /usr/local/bin/gjfy
 USER gjfy
 EXPOSE 9154
 ENTRYPOINT ["gjfy"]
-CMD ["server", "--admin-socket", "/run/gjfy/admin.sock"]
+CMD ["server", "--enable-admin-socket"]
