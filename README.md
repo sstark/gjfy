@@ -28,7 +28,7 @@ links that automatically disappear once clicked. On first click it will show a
 The idea is that if the original receiver finds the link invalid, they know
 that the secret was intercepted by a third party and the sender can reset the
 password. This does not protect against eavesdropping attacks, for this you
-need a TLS connection.
+need a TLS connection, provided by a reverse proxy in front of gjfy.
 
 There is no persistency: If the server process ends, all secrets are gone.
 
@@ -113,18 +113,31 @@ Examples:
     gjfy server --listen '[::1]:4123'      # listen on localhost, IPv6 only
     gjfy server --listen ':6234'           # listen on all addresses, IPv4 and IPv6
 
-To tell gjfy its name as seen by users of the service, use the `--urlbase` parameter like so:
+gjfy itself only speaks plain http. Run it behind a reverse proxy (e. g.
+nginx, Apache, Caddy or HAProxy) that provides https with a proper
+certificate, and let gjfy listen on localhost only:
 
-    gjfy server --urlbase 'https://gjfy.example.org'
-    gjfy server --urlbase 'https://gjfy.example.org:4123'
+    gjfy server --listen '127.0.0.1:9154' --urlbase 'https://gjfy.example.org'
 
-To use TLS security add the `--tls` switch:
+`--urlbase` tells gjfy its name as seen by users of the service. It is used
+for the links gjfy hands out, so with a reverse proxy you need to set it.
+Without it, links point to `http://localhost:<port>`.
 
-    gjfy server --tls
+A minimal nginx configuration could look like this:
 
-The scheme will automatically switch to https unless you set urlbase. Before
-you can turn on tls you must create a certificate file called `gjfy.crt` and a
-key file called `gjfy.key`.
+    server {
+        listen 443 ssl;
+        server_name gjfy.example.org;
+        # ssl_certificate and ssl_certificate_key ...
+
+        location / {
+            proxy_pass http://127.0.0.1:9154;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+    }
+
+The `X-Real-IP` (or `X-Forwarded-For`) header lets gjfy log the address of
+the client instead of the proxy.
 
 Use `gjfy server --help` for help.
 
@@ -215,9 +228,6 @@ An authentication token database should placed in either `/etc/gjfy/auth.db` or
 `$PWD/auth.db`. An example file is distributed with the software. New secrets
 can only be created with a valid auth token in the POST request.
 
-If you are using TLS mode you need to put in place either `/etc/gjfy/gjfy.crt`
-or `$PWD/gjfy.crt`. Same applies to the key file `gjfy.key`.
-
 The logo.png can be replaced by a custom logo if needed. (It must be png)
 
 You may create a file `userMessageView.txt` that will contain the message the
@@ -227,8 +237,7 @@ can not be used.
 `$PWD/<file>` will take precedence over `/etc/gjfy/<file>` for above options.
 
 To trigger reloading of auth.db, logo.png, custom.css or userMessageView.txt
-you can send SIGHUP to the gjfy process. The TLS certificate or key won't be
-reloaded this way.
+you can send SIGHUP to the gjfy process.
 
 Authentication
 --------------

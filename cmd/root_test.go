@@ -7,12 +7,12 @@ import (
 
 func TestLongFlagNames(t *testing.T) {
 	names := longFlagNames(rootCmd)
-	for _, n := range []string{"listen", "urlbase", "tls", "notify", "allow-anonymous", "help"} {
+	for _, n := range []string{"listen", "urlbase", "notify", "allow-anonymous", "admin-socket", "help"} {
 		if !names[n] {
 			t.Errorf("long flag %q not found", n)
 		}
 	}
-	for _, n := range []string{"l", "u", "s", "n", "a", "h"} {
+	for _, n := range []string{"l", "u", "n", "a", "h"} {
 		if names[n] {
 			t.Errorf("shorthand %q must not be treated as long flag", n)
 		}
@@ -25,14 +25,14 @@ func TestNormalizeArgs(t *testing.T) {
 		in, want, rewritten []string
 	}{
 		{
-			[]string{"server", "-listen", ":1234", "-urlbase=https://x.org", "-tls", "-notify"},
-			[]string{"server", "--listen", ":1234", "--urlbase=https://x.org", "--tls", "--notify"},
-			[]string{"-listen", "-urlbase=https://x.org", "-tls", "-notify"},
+			[]string{"server", "-listen", ":1234", "-urlbase=https://x.org", "-allow-anonymous", "-notify"},
+			[]string{"server", "--listen", ":1234", "--urlbase=https://x.org", "--allow-anonymous", "--notify"},
+			[]string{"-listen", "-urlbase=https://x.org", "-allow-anonymous", "-notify"},
 		},
 		{
 			// POSIX style and shorthands are left alone
-			[]string{"server", "--listen", ":1234", "-l", ":1", "-sn", "-u", "x"},
-			[]string{"server", "--listen", ":1234", "-l", ":1", "-sn", "-u", "x"},
+			[]string{"server", "--listen", ":1234", "-l", ":1", "-na", "-u", "x"},
+			[]string{"server", "--listen", ":1234", "-l", ":1", "-na", "-u", "x"},
 			nil,
 		},
 		{
